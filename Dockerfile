@@ -16,7 +16,10 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY requirements.txt package.json package-lock.json ./
-RUN pip install --no-cache-dir -r requirements.txt && npm ci --omit=dev && npm cache clean --force
+# npm 11 (as used to write package-lock.json); npm 10 misreads the nested overrides.
+RUN pip install --no-cache-dir -r requirements.txt \
+ && npm install -g npm@11.12.1 \
+ && npm ci --omit=dev && npm cache clean --force
 
 COPY . .
 RUN chmod +x deploy/entrypoint.sh && useradd --create-home --uid 1000 app && mkdir -p /data && chown app:app /data

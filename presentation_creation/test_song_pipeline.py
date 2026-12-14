@@ -46,6 +46,22 @@ class SongPipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no slide content"):
             pipeline["validate_slide_content"]({"title": "Song List", "slides": []}, "Song List")
 
+    def test_blank_lines_and_empty_slides_are_dropped_not_fatal(self):
+        content = {
+            "title": "Song List",
+            "slides": [
+                {"section": "Praise", "lines": ["You are good", "  "]},
+                {"section": "Praise", "lines": []},
+            ],
+        }
+        self.assertEqual(
+            pipeline["validate_slide_content"](content, "Song List\nPraise\nYou are good"),
+            {"title": "Song List", "slides": [{"section": "Praise", "lines": ["You are good"]}]},
+        )
+        only_blank = {"title": "Song List", "slides": [{"section": "", "lines": [""]}]}
+        with self.assertRaisesRegex(ValueError, "no slide content"):
+            pipeline["validate_slide_content"](only_blank, "Song List")
+
     def test_ambiguous_update_requires_review_instead_of_publishing(self):
         with self.assertRaisesRegex(ValueError, "Review required"):
             pipeline["validate_slide_content"](

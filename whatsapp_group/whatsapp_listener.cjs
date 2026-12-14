@@ -178,6 +178,8 @@ async function connect(mode) {
         authStrategy: new LocalAuth({ clientId: 'church-songs', dataPath: path.join(STATE, 'auth') }),
         puppeteer: puppeteerOptions(process.platform, process.env, mode !== 'pair' || terminalQr),
         webVersionCache: { type: 'none' },
+        // Small cloud VMs can take well over the 30 s default to load WhatsApp Web.
+        authTimeoutMs: process.platform === 'linux' ? 180000 : 0,
         deviceName: 'Church Song Script',
     });
     let stopping = false;

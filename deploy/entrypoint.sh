@@ -48,6 +48,15 @@ supervise() { # supervise NAME CMD...  restart forever with capped backoff
 }
 
 cmd="${1:-all}"; shift || true
+
+# Each container has a new hostname, so a Chromium profile lock left by a
+# killed container looks "in use on another computer" forever. Only one
+# WhatsApp process runs at a time, so clear stale locks before starting one.
+case "$cmd" in
+  all|listener|pair|groups)
+    find "$SONG_RUNTIME_DIR/whatsapp/auth" -maxdepth 2 -name 'Singleton*' -exec rm -f {} + 2>/dev/null || true ;;
+esac
+
 case "$cmd" in
   all)
     trap 'trap - TERM INT; kill 0' TERM INT

@@ -187,17 +187,20 @@ def validate_slide_content(content, message):
         if not isinstance(slide, dict) or not isinstance(slide.get("section"), str):
             raise ValueError("Each slide must have a text section.")
         lines = slide.get("lines")
-        if (
-            not isinstance(lines, list)
-            or not lines
-            or any(not isinstance(line, str) or not line.strip() for line in lines)
-        ):
+        if not isinstance(lines, list) or any(not isinstance(line, str) for line in lines):
             raise ValueError(
                 "Each slide must have a non-empty list of lyric lines.")
+        # Gemini occasionally emits blank lines or an empty slide. Dropping them
+        # adds no text, so skip them rather than rejecting the whole set.
+        lines = [line for line in lines if line.strip()]
+        if not lines:
+            continue
         check_excerpt(slide["section"])
         for line in lines:
             check_excerpt(line)
         validated_slides.append({"section": slide["section"], "lines": lines})
+    if not validated_slides:
+        raise ValueError("Gemini returned no slide content.")
     return {"title": content["title"], "slides": validated_slides}
 
 

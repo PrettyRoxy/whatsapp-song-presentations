@@ -35,9 +35,10 @@ class SongEnrichmentTests(unittest.TestCase):
             "Silver lanterns guide our footsteps", "Through the quiet cedar valley",
             "Morning paints the distant hillside", "We will carry hope together",
         ])
-        self.assertEqual([s["lines"] for s in result["slides"]], self.original["slides"])
+        self.assertEqual([s["lines"] for s in result["slides"]],
+                         [[line for stanza in self.original["slides"] for line in stanza]])
         self.assertEqual(result["sources"][0]["id"], "river")
-        self.assertEqual(result["slides"][1]["source"]["slide_indices"], [1])
+        self.assertEqual(result["slides"][0]["source"]["slide_indices"], [0, 1])
         self.assertEqual((request, self.library), before)
         self.assertTrue(result["evaluation"]["completeness"])
         self.assertTrue(result["evaluation"]["source_fidelity"])
@@ -120,7 +121,7 @@ class SongEnrichmentTests(unittest.TestCase):
         result = enrich_song_entries(plan(("Praise", [
             "Silver lanterns guide our footsteps (3x)", "Repeat chorus twice",
         ])), self.library)
-        self.assertEqual(len(result["slides"]), 2)
+        self.assertEqual(len(result["slides"]), 1)
         self.assertEqual(lyrics(result)[:2], [
             "Silver lanterns guide our footsteps (3x)", "Repeat chorus twice",
         ])
@@ -134,7 +135,7 @@ class SongEnrichmentTests(unittest.TestCase):
             ("Worship", ["Silver lanterns guide our footsteps"]),
         ), self.library)
         self.assertEqual([slide["section"] for slide in result["slides"]],
-                         ["Praise", "Praise", "Worship", "Worship"])
+                         ["Praise", "Worship"])
         self.assertEqual(lyrics(result).count("We will carry hope together"), 2)
         self.assertIn("Morning paints the distant hillside (2x)", lyrics(result))
         self.assertTrue(result["evaluation"]["order_preserved"])
@@ -153,7 +154,7 @@ class SongEnrichmentTests(unittest.TestCase):
         self.assertTrue(result["evaluation"]["repeats_preserved"])
 
 
-    def test_dense_song_keeps_all_lyrics_without_exceeding_six_lines(self):
+    def test_dense_song_keeps_all_lyrics_on_one_slide(self):
         lines = [
             "Silver lanterns guide our footsteps", "Through the quiet cedar valley",
             "Morning paints the distant hillside", "We will carry hope together",
@@ -165,7 +166,8 @@ class SongEnrichmentTests(unittest.TestCase):
             {"songs": [song("dense", "Valley Paths", [lines])]},
         )
         self.assertEqual(lyrics(result), lines)
-        self.assertTrue(all(len(slide["lines"]) <= 6 for slide in result["slides"]))
+        self.assertEqual(len(result["slides"]), 1)
+        self.assertEqual(result["evaluation"]["readability_risks"], [])
         self.assertTrue(result["evaluation"]["completeness"])
 
     def test_wrapping_keeps_words_and_warns_on_an_unbreakable_token(self):
@@ -211,7 +213,7 @@ class SongEnrichmentTests(unittest.TestCase):
         result = enrich_song_entries(plan(("Worship", [supplied])), {"songs": []})
         self.assertEqual(" ".join(" ".join(lyrics(result)).split()),
                          " ".join(supplied.split()))
-        self.assertTrue(all(len(slide["lines"]) <= 6 for slide in result["slides"]))
+        self.assertEqual(len(result["slides"]), 1)
         self.assertTrue(all(len(line) <= 44 for line in lyrics(result)))
         self.assertFalse(result["evaluation"]["complete"])
 
@@ -252,16 +254,22 @@ class SongEnrichmentTests(unittest.TestCase):
         self.assertEqual(result["sources"], [])
         self.assertEqual(result["evaluation"]["ambiguous_entries"], [0])
 
-    def test_long_stanza_splits_evenly_without_single_line_slides(self):
+    def test_each_song_is_one_slide_and_very_long_songs_are_flagged(self):
         verse = [f"Pilgrim line {word} in barren land" for word in
                  ("one", "two", "three", "four", "five", "six", "seven")]
         closing = [f"Closing stanza line {word}" for word in ("one", "two", "three", "four", "five", "six")]
         hymn = song("hymn", "Pilgrim Hymn", [verse, closing])
         result = enrich_song_entries(plan(("Worship", verse[:2])), {"songs": [hymn]})
-        self.assertEqual([len(slide["lines"]) for slide in result["slides"]], [4, 3, 6])
+        self.assertEqual([len(slide["lines"]) for slide in result["slides"]], [13])
         self.assertEqual(lyrics(result), [*verse, *closing])
-        unmatched = enrich_song_entries(plan(("Praise", [f"Unknown line {n} of eight" for n in range(7)])), {"songs": []})
-        self.assertEqual([len(slide["lines"]) for slide in unmatched["slides"]], [4, 3])
+        unmatched = enrich_song_entries(plan(
+            ("Praise", [f"Unknown line {n} of seven" for n in range(7)]),
+            ("Praise", ["A different unknown song"]),
+        ), {"songs": []})
+        self.assertEqual([len(slide["lines"]) for slide in unmatched["slides"]], [7, 1])
+        long_song = enrich_song_entries(plan(("Praise", [f"Long song line {n}" for n in range(30)])), {"songs": []})
+        self.assertEqual(len(long_song["slides"]), 1)
+        self.assertEqual(long_song["evaluation"]["readability_risks"][0]["line_count"], 30)
 
 
 if __name__ == "__main__":

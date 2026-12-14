@@ -1,6 +1,49 @@
 import unittest
 
-from song_processing.song_plan import check_plan_coverage
+import copy
+
+from song_processing.song_plan import check_plan_coverage, merge_split_songs
+
+
+class MergeSplitSongsTests(unittest.TestCase):
+    def test_song_split_under_its_own_title_is_merged(self):
+        plan = {"title": "Christmas", "songs": [
+            {"section": "1.Hark! the herald angels sing", "lines": ["Verse one"]},
+            {"section": "1.Hark!  the herald angels sing", "lines": ["Chorus"]},
+            {"section": "1.Hark! the herald angels sing", "lines": ["Verse two"]},
+            {"section": "5.Feliz Navidad", "lines": ["Feliz Navidad"]},
+            {"section": "5.Feliz Navidad", "lines": ["I wanna wish you"]},
+        ]}
+        self.assertEqual(merge_split_songs(plan), {"title": "Christmas", "songs": [
+            {"section": "1.Hark! the herald angels sing", "lines": ["Verse one", "Chorus", "Verse two"]},
+            {"section": "5.Feliz Navidad", "lines": ["Feliz Navidad", "I wanna wish you"]},
+        ]})
+
+    def test_generic_and_empty_sections_are_not_merged(self):
+        for section in ("Praise", " call  to WORSHIP ", ""):
+            with self.subTest(section=section):
+                plan = {"title": "T", "songs": [
+                    {"section": section, "lines": ["Song A"]},
+                    {"section": section, "lines": ["Song B"]},
+                ]}
+                self.assertEqual(merge_split_songs(plan), plan)
+
+    def test_non_adjacent_same_section_is_not_merged(self):
+        plan = {"title": "T", "songs": [
+            {"section": "Joy to the world", "lines": ["A"]},
+            {"section": "Silent night", "lines": ["B"]},
+            {"section": "Joy to the world", "lines": ["C"]},
+        ]}
+        self.assertEqual(merge_split_songs(plan), plan)
+
+    def test_input_plan_is_not_mutated(self):
+        plan = {"title": "T", "songs": [
+            {"section": "Joy to the world", "lines": ["A"]},
+            {"section": "Joy to the world", "lines": ["B"]},
+        ]}
+        before = copy.deepcopy(plan)
+        merge_split_songs(plan)
+        self.assertEqual(plan, before)
 
 
 class SongPlanTests(unittest.TestCase):

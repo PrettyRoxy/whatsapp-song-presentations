@@ -75,7 +75,7 @@ class EvaluationReportTests(unittest.TestCase):
         )
         report = build_report(content, PRESENTATION)
         self.assertEqual([song["slides"] for song in report["songs"]],
-                         [[1, 2], [1, 2], [3], [4, 5], [6, 7]])
+                         [[1], [1], [2], [3], [4]])
         self.assertEqual([song["section"] for song in report["songs"]],
                          ["Praise", "Praise", "Praise", "Praise", "Worship"])
         self.assertEqual([song["label"] for song in report["songs"]],
@@ -104,7 +104,7 @@ class EvaluationReportTests(unittest.TestCase):
         )
         content["slides"][0]["source"]["entry_indices"] = [0]
         report = build_report(content, PRESENTATION)
-        self.assertEqual([song["slides"] for song in report["songs"]], [[1, 2], [3, 4]])
+        self.assertEqual([song["slides"] for song in report["songs"]], [[1], [2]])
 
     def test_explicit_slide_provenance_works_without_a_separate_sources_list(self):
         content = prepared(("Praise", ["Silver lanterns guide our footsteps"]))
@@ -112,7 +112,7 @@ class EvaluationReportTests(unittest.TestCase):
             slide["source"]["entry_indices"] = [0]
         content["sources"] = []
         report = build_report(content, PRESENTATION)
-        self.assertEqual(report["songs"][0]["slides"], [1, 2])
+        self.assertEqual(report["songs"][0]["slides"], [1])
         self.assertEqual(report["songs"][0]["label"], "Lantern River")
 
     def test_ambiguous_version_and_wording_conflict_have_different_remedies(self):
@@ -145,7 +145,7 @@ class EvaluationReportTests(unittest.TestCase):
                 song = report["songs"][0]
                 self.assertEqual(song["status"], "Source checks need review")
                 self.assertIn(remedy, song["action"])
-                self.assertEqual(song["slides"], [1, 2])
+                self.assertEqual(song["slides"], [1])
                 self.assertIn("No full songs were verified", report["overview"])
                 self.assertEqual(report["counts"]["matched"], 1)
 
@@ -185,18 +185,18 @@ class EvaluationReportTests(unittest.TestCase):
         grouping = [problem for problem in report["problems"] if "grouping" in problem["heading"]]
         self.assertEqual(len(grouping), 1)
         self.assertIn("boundaries", grouping[0]["action"])
-        self.assertEqual([song["slides"] for song in report["songs"]], [[1, 2], [3]])
+        self.assertEqual([song["slides"] for song in report["songs"]], [[1], [2]])
 
     def test_readability_risk_names_only_affected_saved_slides(self):
         content = prepared(("Praise", ["Silver lanterns guide our footsteps"]),
                            ("Worship", ["Unknown supplied excerpt"]))
-        content["evaluation"]["readability_risks"] = [{"slide_index": 1}, {"slide_index": 2}]
+        content["evaluation"]["readability_risks"] = [{"slide_index": 1}]
         report = build_report(content, PRESENTATION)
-        self.assertIn("slides 2", report["songs"][0]["action"])
-        self.assertIn("slides 3", report["songs"][1]["action"])
-        self.assertNotIn("slides 3", report["songs"][0]["action"])
+        self.assertIn("slides 2", report["songs"][1]["action"])
+        self.assertNotIn("slides 2", report["songs"][0]["action"])
         fit = [problem for problem in report["problems"] if "slide fit" in problem["heading"]]
-        self.assertIn("slides 2, 3", fit[0]["detail"])
+        self.assertIn("slides 2", fit[0]["detail"])
+        self.assertNotIn("slides 1", fit[0]["detail"])
 
     def test_non_image_library_failures_do_not_request_missing_image_media(self):
         warnings = [

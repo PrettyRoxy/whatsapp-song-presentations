@@ -9,6 +9,7 @@ stored locally and must be treated as secrets.
 
 import json
 from io import BytesIO
+import math
 import os
 from pathlib import Path
 import uuid
@@ -113,14 +114,73 @@ def connect_google(credentials_path, token_path):
         raise ValueError("Cannot initialize Google Drive/Slides clients; check API access and connectivity.") from None
 
 
-def _shape_texts(elements):
+DEFAULT_FONT_PT = 28.0
+MIN_FONT_PT = 12.0
+LINE_SPACING = 1.2
+USABLE_HEIGHT = 0.9  # Leave ~10% of the box for text insets.
+EMU_PER_PT = 12700
+
+
+def fit_font_size(line_count, box_height_pt, base_pt=DEFAULT_FONT_PT):
+    """Largest size <= base_pt (0.5pt steps, >= 12pt) fitting line_count lines in the box."""
+    if line_count <= 0 or not box_height_pt or box_height_pt <= 0:
+        return base_pt
+    limit = box_height_pt * USABLE_HEIGHT / (line_count * LINE_SPACING)
+    if limit >= base_pt:
+        return base_pt
+    return max(MIN_FONT_PT, math.floor(limit * 2) / 2)
+
+
+def _shapes(elements):
     for element in elements:
         if "shape" in element:
-            yield "".join(
-                part.get("textRun", {}).get("content", "")
-                for part in element["shape"].get("text", {}).get("textElements", [])
-            )
-        yield from _shape_texts(element.get("elementGroup", {}).get("children", []))
+            yield element
+        yield from _shapes(element.get("elementGroup", {}).get("children", []))
+
+
+def _text_of(element):
+    return "".join(
+        part.get("textRun", {}).get("content", "")
+        for part in element["shape"].get("text", {}).get("textElements", [])
+    )
+
+
+def _shape_texts(elements):
+    for element in _shapes(elements):
+        yield _text_of(element)
+
+
+def _box_height_pt(element):
+    height = element.get("size", {}).get("height", {})
+    magnitude = height.get("magnitude")
+    if not magnitude:
+        return None
+    unit = height.get("unit", "EMU")
+    if unit == "EMU":
+        points = magnitude / EMU_PER_PT
+    elif unit == "PT":
+        points = magnitude
+    else:
+        return None
+    scale = element.get("transform", {}).get("scaleY", 1)
+    return points * (scale if scale else 1)
+
+
+def _base_font_pt(element):
+    for part in element["shape"].get("text", {}).get("textElements", []):
+        size = part.get("textRun", {}).get("style", {}).get("fontSize", {})
+        if size.get("magnitude") and size.get("unit", "PT") == "PT":
+            return float(size["magnitude"])
+    return DEFAULT_FONT_PT
+
+
+def _lyrics_box(presentation):
+    """Return (box height in pt or None, base font pt) of the {{LYRICS}} shape."""
+    for page in presentation.get("slides", []):
+        for element in _shapes(page.get("pageElements", [])):
+            if "{{LYRICS}}" in _text_of(element):
+                return _box_height_pt(element), _base_font_pt(element)
+    return None, DEFAULT_FONT_PT
 
 
 def _lyrics_page(presentation):
@@ -174,6 +234,7 @@ class GoogleSlidesPublisher:
             copy_id = copied["id"]
             presentation = self.slides.presentations().get(presentationId=copy_id).execute()
             lyrics_id = _lyrics_page(presentation)
+            box_height, base_font = _lyrics_box(presentation)
             requests = []
             new_pages = []
             # Duplicates are inserted after the reference; reverse creation keeps
@@ -206,8 +267,30 @@ class GoogleSlidesPublisher:
                 presentationId=copy_id, body={"requests": requests},
             ).execute()
             result = {"id": copy_id, "url": "https://docs.google.com/presentation/d/" + copy_id + "/edit"}
-            if "evaluation" in content:
+            saved = None
+            if box_height or "evaluation" in content:
                 saved = self.slides.presentations().get(presentationId=copy_id).execute()
+            if box_height:
+                # Slides API cannot enable shrink-on-overflow; size long songs explicitly.
+                font_requests = []
+                for page, slide in zip(saved.get("slides", []), content["slides"]):
+                    size = fit_font_size(len(slide["lines"]), box_height, base_font)
+                    if size >= base_font:
+                        continue
+                    expected_text = " ".join("\n".join(slide["lines"]).split())
+                    target = next((element for element in _shapes(page.get("pageElements", []))
+                                   if " ".join(_text_of(element).split()) == expected_text), None)
+                    if target is not None:
+                        font_requests.append({"updateTextStyle": {
+                            "objectId": target["objectId"], "textRange": {"type": "ALL"},
+                            "style": {"fontSize": {"magnitude": size, "unit": "PT"}},
+                            "fields": "fontSize",
+                        }})
+                if font_requests:
+                    self.slides.presentations().batchUpdate(
+                        presentationId=copy_id, body={"requests": font_requests},
+                    ).execute()
+            if "evaluation" in content:
                 if len(saved.get("slides", [])) != len(content["slides"]):
                     raise ValueError("Saved slide count differs from the generated content.")
                 for page, expected in zip(saved["slides"], content["slides"]):

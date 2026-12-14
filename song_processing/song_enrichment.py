@@ -25,6 +25,8 @@ _INSTRUCTION = re.compile(
     r"|(?:chorus|verse|bridge|refrain)\s*(?:\(?\d+\s*x\)?|\(?x\s*\d+\)?|twice)"
     r"|\d+\s*x|x\s*\d+)\s*[\])]?)$", re.IGNORECASE,
 )
+# Each song is one slide. Beyond this many lines the fitted text gets small.
+LONG_SONG_LINES = 24
 _COMMON = set("a an and are as at be for from good he i in is it lord me my of oh on or our the this to we you your".split())
 _ENTRY_NUMBER = re.compile(r"^\s*\d+\s*[.)]\s*")
 
@@ -272,22 +274,8 @@ def _wrap_line(line, width=44):
     return result or [line]
 
 
-def _balanced_chunks(lines, size):
-    """Split into the fewest slides of at most `size` lines, as evenly as possible
-    (7 lines at 6 per slide become 4 + 3, never 6 + 1)."""
-    if not lines:
-        return []
-    count = -(-len(lines) // size)
-    base, extra = divmod(len(lines), count)
-    chunks, start = [], 0
-    for index in range(count):
-        end = start + base + (index < extra)
-        chunks.append(lines[start:end])
-        start = end
-    return chunks
-
-
 def _render_expansion(expansion, line_limit):
+    """One slide holding the whole song: every stored stanza, in order."""
     stanzas = {}
     for row in expansion["rows"]:
         body = row["body"]
@@ -306,16 +294,12 @@ def _render_expansion(expansion, line_limit):
         for value in [line] + extra_lines:
             wrapped.extend(_wrap_line(value))
         stanzas.setdefault(row["slide_index"], []).extend(wrapped)
-    rendered = []
-    for source_index, lines in stanzas.items():
-        # Source examples set ordinary stanza density; the existing template caps it.
-        size = min(6, line_limit or 6) if len(lines) > max(4, (line_limit or 3) * 2) else min(6, len(lines))
-        for chunk in _balanced_chunks(lines, size):
-            source = _source(expansion["record"], expansion["basis"])
-            source["slide_indices"] = [source_index]
-            rendered.append({"section": expansion["section"], "lines": chunk,
-                             "source": source})
-    return rendered
+    if not stanzas:
+        return []
+    source = _source(expansion["record"], expansion["basis"])
+    source["slide_indices"] = list(stanzas)
+    lines = [line for stanza in stanzas.values() for line in stanza]
+    return [{"section": expansion["section"], "lines": lines, "source": source}]
 
 
 def enrich_song_entries(plan, library):
@@ -373,9 +357,9 @@ def enrich_song_entries(plan, library):
                 wrapped for line in supplied for physical in line.splitlines()
                 if physical.strip() for wrapped in _wrap_line(physical)
             ]
-            for chunk in _balanced_chunks(lines, 6):
+            if lines:
                 slides.append({
-                    "section": block["section"], "lines": chunk,
+                    "section": block["section"], "lines": lines,
                     "entry_index": block["entry_index"],
                 })
             continue
@@ -401,7 +385,9 @@ def enrich_song_entries(plan, library):
     risks = []
     for index, slide in enumerate(slides):
         long_lines = [i for i, line in enumerate(slide["lines"]) if len(line) > 44]
-        if len(slide["lines"]) > 6 or long_lines:
+        # One slide per song: the publisher shrinks the font to fit, so only very
+        # long songs (small text) or unbreakable lines need a readability check.
+        if len(slide["lines"]) > LONG_SONG_LINES or long_lines:
             risks.append({"slide_index": index, "line_count": len(slide["lines"]),
                           "long_line_indices": long_lines,
                           "unbreakable_tokens": [word for line in slide["lines"] for word in line.split() if len(word) > 44],

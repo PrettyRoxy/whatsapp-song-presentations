@@ -89,6 +89,35 @@ class SongPipelineTests(unittest.TestCase):
         ):
             generate("Song List\nPraise and Worship\nYou are good")
 
+    def test_song_split_under_its_numbered_heading_is_merged_before_enrichment(self):
+        heading = "1.Hark! the herald angels sing"
+        message = f"Christmas Song List\n{heading}\nHark the herald angels sing\nGlory to the newborn King"
+        response = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps({
+            "title": "Christmas Song List",
+            "songs": [
+                {"section": heading, "lines": [heading, "Hark the herald angels sing"]},
+                {"section": heading, "lines": ["Glory to the newborn King"]},
+            ],
+        })}]}}]}
+        captured = []
+
+        def fake_enrich(plan, library):
+            captured.append(plan)
+            return {"warnings": [], "evaluation": {}}
+
+        generate = pipeline["generate_slide_content"]
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch.dict(generate.__globals__, {
+                "urlopen": lambda *args, **kwargs: io.StringIO(json.dumps(response)),
+            }),
+            patch("song_processing.song_enrichment.enrich_song_entries", fake_enrich),
+        ):
+            generate(message, library={"fingerprint": "test"})
+        self.assertEqual(captured[0]["songs"], [{"section": heading, "lines": [
+            heading, "Hark the herald angels sing", "Glory to the newborn King",
+        ]}])
+
     def test_blocked_prompt_is_reported_without_missing_candidate_error(self):
         generate = pipeline["generate_slide_content"]
         with (

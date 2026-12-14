@@ -8,6 +8,9 @@ Extract a song set from the supplied WhatsApp message as JSON.
 Do not complete songs, use memory, correct spelling, or add lyrics. A separate
 source-backed library step will identify songs and supply the full stored lyrics.
 Keep each distinct song as one entry, with all its supplied lines in message order.
+Return exactly one entry per song: never split a song into several entries by
+verse, chorus, or bridge. A numbered heading like "1. Title" starts a new song
+and is that song's own heading, not a section.
 Keep repeated lyric lines and repeat annotations exactly as supplied, without
 expanding repeats. Attach call/response and parenthesized continuations to the
 preceding song unless the message clearly identifies them as a different song.
@@ -36,6 +39,28 @@ def _text(value):
 
 def _signature(lines):
     return "".join("".join(_NUMBER.sub("", line).split()) for line in lines)
+
+
+def merge_split_songs(plan):
+    """Rejoin one song that segmentation split across adjacent same-heading entries.
+
+    Generic service sections (praise, worship, ...) or an empty section hold
+    several songs and are never merged. Returns a new plan; input is untouched.
+    """
+    songs = []
+    for song in plan["songs"]:
+        section = song.get("section") or ""
+        key = _text(section).casefold()
+        if (
+            songs
+            and key
+            and key not in _SECTIONS
+            and _text(songs[-1].get("section") or "").casefold() == key
+        ):
+            songs[-1]["lines"].extend(song["lines"])
+            continue
+        songs.append({**song, "lines": list(song["lines"])})
+    return {**plan, "songs": songs}
 
 
 def check_plan_coverage(plan, message):

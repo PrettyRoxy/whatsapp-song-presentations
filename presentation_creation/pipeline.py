@@ -113,7 +113,7 @@ def _env_path(name, default):
 
 
 KEYWORDS = ("song list", "praise and worship")
-GENERATION_PROFILE = "library-song-expansion-v3"
+GENERATION_PROFILE = "library-song-expansion-v4-one-slide-per-song"
 # WhatsApp member mentions arrive as "@" plus a phone number or linked ID.
 _MENTION = re.compile(r"(?<![\w@])@\d{5,}\b")
 SYSTEM_PROMPT = """
@@ -278,7 +278,7 @@ def generate_slide_content(message, previous_content=None, library=None):
             "Gemini returned an unexpected response format.") from error
     if library is not None:
         from song_processing.song_enrichment import enrich_song_entries
-        from song_processing.song_plan import check_plan_coverage
+        from song_processing.song_plan import check_plan_coverage, merge_split_songs
 
         if not isinstance(content, dict) or "needs_review" in content:
             return validate_slide_content(content, source)
@@ -290,6 +290,7 @@ def generate_slide_content(message, previous_content=None, library=None):
         first_line = message.strip().splitlines()[0].strip()
         if previous_content is None or first_line.casefold() == previous_content["title"].strip().casefold():
             plan, segmentation_warnings = check_plan_coverage(plan, message)
+        plan = merge_split_songs(plan)
         enriched = enrich_song_entries(plan, library)
         enriched["warnings"] = [*segmentation_warnings, *enriched["warnings"]]
         enriched["evaluation"]["segmentation_complete"] = not segmentation_warnings

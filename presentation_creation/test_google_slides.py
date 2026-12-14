@@ -1,7 +1,9 @@
 import copy
 import unittest
 
-from presentation_creation.google_slides import FOLDER_MIME, SLIDES_MIME, GoogleSlidesPublisher
+from presentation_creation.google_slides import (
+    FOLDER_MIME, SLIDES_MIME, GoogleSlidesPublisher, fit_font_size,
+)
 
 
 class Request:
@@ -52,6 +54,7 @@ class GoogleState:
         self.notes = {}
         self.reports = {}
         self.fail_notes = False
+        self.text_styles = []
 
     def files(self):
         return self
@@ -134,6 +137,8 @@ class GoogleState:
                         raise RuntimeError("private notes failure")
                     data = operation["insertText"]
                     self.notes[data["objectId"]] = data["text"]
+                elif "updateTextStyle" in operation:
+                    self.text_styles.append(operation["updateTextStyle"])
                 else:
                     raise AssertionError("Unsupported Slides operation")
             return {}
@@ -249,6 +254,78 @@ class GoogleSlidesTests(unittest.TestCase):
         notes_id = pages[0]["slideProperties"]["notesPage"]["notesProperties"]["speakerNotesObjectId"]
         self.assertIn(result["report_url"], self.state.notes[notes_id])
         self.assertEqual(len(pages), 2)
+
+    def lyrics_box(self, height, unit="EMU", scale_y=None, font_pt=None):
+        lyrics = self.state.decks["template"]["slides"][1]["pageElements"][0]["elementGroup"][
+            "children"][0]["elementGroup"]["children"][0]
+        lyrics["size"] = {"width": {"magnitude": 8000000, "unit": "EMU"},
+                          "height": {"magnitude": height, "unit": unit}}
+        if scale_y is not None:
+            lyrics["transform"] = {"scaleX": 1, "scaleY": scale_y, "unit": "EMU"}
+        if font_pt is not None:
+            lyrics["shape"]["text"]["textElements"][0]["textRun"]["style"] = {
+                "fontSize": {"magnitude": font_pt, "unit": "PT"}}
+
+    def test_fit_font_size_shrinks_rounds_and_floors(self):
+        self.assertEqual(fit_font_size(4, 300, 28), 28)
+        self.assertEqual(fit_font_size(0, 300, 28), 28)
+        self.assertEqual(fit_font_size(10, None, 28), 28)
+        # 300 * 0.9 / (10 * 1.2) = 22.5
+        self.assertEqual(fit_font_size(10, 300, 28), 22.5)
+        # 300 * 0.9 / (11 * 1.2) = 20.45... -> 20.0
+        self.assertEqual(fit_font_size(11, 300, 28), 20.0)
+        self.assertEqual(fit_font_size(40, 300, 28), 12)
+        for lines in range(1, 30):
+            size = fit_font_size(lines, 400, 28)
+            self.assertLessEqual(size, 28)
+            if size > 12:
+                self.assertLessEqual(lines * size * 1.2, 400 * 0.9)
+
+    def test_long_song_shrinks_only_its_own_lyrics_shape(self):
+        self.lyrics_box(300 * 12700, font_pt=32)
+        self.content["slides"][0]["lines"] = ["Line %d" % i for i in range(20)]
+        result = self.publish()
+        pages = self.state.decks[result["id"]]["slides"]
+        lyric_ids = [page["pageElements"][0]["elementGroup"]["children"][0]["elementGroup"][
+            "children"][0]["objectId"] for page in pages]
+        # 300 * 0.9 / (20 * 1.2) = 11.25 -> floored at 12pt; the one-line slide is untouched.
+        self.assertEqual(self.state.text_styles, [{
+            "objectId": lyric_ids[0], "textRange": {"type": "ALL"},
+            "style": {"fontSize": {"magnitude": 12, "unit": "PT"}}, "fields": "fontSize",
+        }])
+
+    def test_box_height_uses_points_scale_and_default_font(self):
+        self.lyrics_box(150, unit="PT", scale_y=2)
+        self.content["slides"][0]["lines"] = ["Line %d" % i for i in range(10)]
+        self.content.update({"warnings": [], "evaluation": {}, "sources": []})
+        result = self.publish()
+        # 300pt box, default 28pt base: 300 * 0.9 / 12 = 22.5.
+        self.assertEqual([style["style"]["fontSize"]["magnitude"] for style in self.state.text_styles],
+                         [22.5])
+        self.assertIn("report_id", result)
+
+    def test_short_songs_and_unknown_box_send_no_font_requests(self):
+        self.publish()
+        self.lyrics_box(300 * 12700)
+        self.publish()
+        self.assertEqual(self.state.text_styles, [])
+
+    def test_font_update_failure_still_cleans_up(self):
+        self.lyrics_box(100 * 12700)
+        self.content["slides"][0]["lines"] = ["Line %d" % i for i in range(20)]
+        original = self.state.batchUpdate
+        calls = []
+
+        def failing(**kwargs):
+            calls.append(kwargs)
+            if len(calls) == 2:
+                raise RuntimeError("private service detail")
+            return original(**kwargs)
+        self.state.batchUpdate = failing
+        with self.assertRaisesRegex(ValueError, "publishing failed"):
+            self.publish()
+        self.assertIn("updateTextStyle", calls[1]["body"]["requests"][0])
+        self.assertEqual(self.state.deleted, ["copy_1"])
 
     def test_report_attachment_failure_removes_only_the_new_report_and_deck(self):
         original = copy.deepcopy(self.state.decks["template"])

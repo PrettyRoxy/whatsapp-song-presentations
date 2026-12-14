@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { messageForIntake, stateDir, pythonExecutable, headlessPairing, puppeteerOptions } =
+const { messageForIntake, stateDir, pythonExecutable, headlessPairing, puppeteerOptions, LINUX_CHROMIUM_ARGS } =
     require('./whatsapp_listener.cjs');
 
 const config = { group_id: 'chosen@g.us', activated_at: 1000 };
@@ -88,8 +88,11 @@ test('puppeteer: Windows options unchanged unless executable overridden', () => 
 test('puppeteer: Linux adds container flags and system Chromium', () => {
     assert.deepEqual(puppeteerOptions('linux', { PUPPETEER_EXECUTABLE_PATH: '/usr/bin/chromium' }, true), {
         headless: true, executablePath: '/usr/bin/chromium',
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+        args: LINUX_CHROMIUM_ARGS,
     });
+    for (const flag of ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-zygote']) {
+        assert.ok(LINUX_CHROMIUM_ARGS.includes(flag), flag);
+    }
     assert.equal(puppeteerOptions('linux', {}, true).executablePath, undefined);
 });
 

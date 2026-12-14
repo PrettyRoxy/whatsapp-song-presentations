@@ -6,4 +6,6 @@ services:
     env_file: .env
     volumes:
       - ./data:/data
-    shm_size: "1gb"   # Chromium needs more than Docker's 64 MB default
+    # Chromium runs with --disable-dev-shm-usage (uses /tmp), so a large /dev/shm
+    # is unnecessary; keep it small for a 1 GB VM.
+    shm_size: "256mb"

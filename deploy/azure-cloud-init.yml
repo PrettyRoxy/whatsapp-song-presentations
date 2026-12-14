@@ -1,0 +1,16 @@
+#cloud-config
+# First-boot setup for the Azure for Students free VM (1 GB RAM):
+# 2 GB swap so Chromium fits, Docker + Compose, and an app folder.
+package_update: true
+packages:
+  - ca-certificates
+  - curl
+runcmd:
+  - fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - sysctl -w vm.swappiness=60
+  - curl -fsSL https://get.docker.com | sh
+  - usermod -aG docker azureuser
+  - systemctl enable --now docker
+  - mkdir -p /home/azureuser/songs && chown azureuser:azureuser /home/azureuser/songs
+  - touch /var/lib/cloud/instance/songs-ready

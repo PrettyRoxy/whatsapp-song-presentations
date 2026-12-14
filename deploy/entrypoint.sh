@@ -50,9 +50,9 @@ supervise() { # supervise NAME CMD...  restart forever with capped backoff
 cmd="${1:-all}"; shift || true
 case "$cmd" in
   all)
+    trap 'trap - TERM INT; kill 0' TERM INT
     supervise worker python -m background_processing.unattended run &
     supervise listener python -m whatsapp_group.whatsapp_runner run &
-    trap 'kill 0' TERM INT
     wait ;;
   worker)   exec python -m background_processing.unattended run ;;
   listener) exec python -m whatsapp_group.whatsapp_runner run ;;

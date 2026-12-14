@@ -27,10 +27,20 @@ function headlessPairing(platform, env) {
     return env.WHATSAPP_HEADLESS_PAIR === '1' || (platform === 'linux' && !env.DISPLAY);
 }
 
+const LINUX_CHROMIUM_ARGS = [
+    '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage',
+    '--disable-gpu', '--no-zygote', '--no-first-run', '--no-default-browser-check',
+    '--disable-extensions', '--disable-background-networking', '--disable-default-apps',
+    '--disable-sync', '--disable-component-update', '--disable-breakpad', '--mute-audio',
+    '--renderer-process-limit=1', '--js-flags=--max-old-space-size=384',
+];
+
 function puppeteerOptions(platform, env, headless) {
     const options = { headless };
     if (env.PUPPETEER_EXECUTABLE_PATH) options.executablePath = env.PUPPETEER_EXECUTABLE_PATH;
-    if (platform === 'linux') options.args = ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'];
+    // Container (non-root, default seccomp, small /dev/shm, no GPU, ~1 GB RAM):
+    // no sandbox/zygote, /tmp instead of /dev/shm, and fewer background processes.
+    if (platform === 'linux') options.args = LINUX_CHROMIUM_ARGS.slice();
     return options;
 }
 
@@ -292,7 +302,7 @@ async function main() {
     await connect(mode);
 }
 
-module.exports = { messageForIntake, stateDir, pythonExecutable, headlessPairing, puppeteerOptions };
+module.exports = { messageForIntake, stateDir, pythonExecutable, headlessPairing, puppeteerOptions, LINUX_CHROMIUM_ARGS };
 if (require.main === module) main().catch(error => {
     console.error(error.message);
     process.exit(1);

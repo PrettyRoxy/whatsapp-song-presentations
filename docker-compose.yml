@@ -1,0 +1,9 @@
+services:
+  songs:
+    build: .
+    image: song-presentations:latest
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+    shm_size: "1gb"   # Chromium needs more than Docker's 64 MB default

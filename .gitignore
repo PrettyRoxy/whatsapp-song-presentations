@@ -1,0 +1,20 @@
+.venv/
+__pycache__/
+credentials.json
+token.json
+google_settings.json
+.env
+*.tmp
+presentation_history.sqlite3*
+song_library_cache.json*
+runtime/
+node_modules/
+*.pyc
+.pytest_cache/
+# Large or private local media/data
+*.zip
+*.mp4
+message.txt
+data/
+.env.*
+!.env.example

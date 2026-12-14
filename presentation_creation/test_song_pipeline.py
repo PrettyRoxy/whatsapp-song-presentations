@@ -1,0 +1,99 @@
+import io
+import json
+import os
+from pathlib import Path
+import runpy
+import unittest
+from unittest.mock import patch
+
+
+pipeline = runpy.run_path(str(Path(__file__).with_name("pipeline.py")))
+
+
+class SongPipelineTests(unittest.TestCase):
+    def test_keyword_matches_ignore_case_and_line_wrapping(self):
+        with patch.dict(pipeline["matches_keywords"].__globals__, {"KEYWORDS": ("song list",)}):
+            self.assertTrue(pipeline["matches_keywords"]("Nov 30th SONG\nLIST\nPraise"))
+
+    def test_unrelated_message_does_not_require_api_access(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(pipeline["generate_slide_content"]("Hello everyone"))
+
+    def test_either_configured_keyword_is_enough(self):
+        with patch.dict(pipeline["matches_keywords"].__globals__, {"KEYWORDS": ("song list", "praise and worship")}):
+            for message in ("Song List for Saturday", "PRAISE AND WORSHIP", "Song List: Praise and Worship"):
+                with self.subTest(message=message):
+                    self.assertTrue(pipeline["matches_keywords"](message))
+            self.assertFalse(pipeline["matches_keywords"]("Rehearsal on Saturday"))
+
+    def test_source_lyrics_and_repeat_instruction_are_preserved(self):
+        message = "Nov 30th Song List\nPraise\nYou are good (3x)"
+        content = {
+            "title": "Nov 30th Song List",
+            "slides": [{"section": "Praise", "lines": ["You are good (3x)"]}],
+        }
+        self.assertEqual(pipeline["validate_slide_content"](content, message), content)
+
+    def test_invented_lyrics_are_rejected(self):
+        content = {
+            "title": "Song List",
+            "slides": [{"section": "", "lines": ["Lyrics not supplied by the sender"]}],
+        }
+        with self.assertRaisesRegex(ValueError, "not present"):
+            pipeline["validate_slide_content"](content, "Song List\nYou are good")
+
+    def test_empty_slide_content_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "no slide content"):
+            pipeline["validate_slide_content"]({"title": "Song List", "slides": []}, "Song List")
+
+    def test_ambiguous_update_requires_review_instead_of_publishing(self):
+        with self.assertRaisesRegex(ValueError, "Review required"):
+            pipeline["validate_slide_content"](
+                {"needs_review": "Which of the two repeated songs should change?"},
+                "Change the repeated song",
+            )
+
+    def test_truncated_generation_is_rejected_even_with_parseable_json(self):
+        response = {
+            "candidates": [{
+                "finishReason": "MAX_TOKENS",
+                "content": {"parts": [{"text": json.dumps({
+                    "title": "Song List",
+                    "slides": [{"section": "", "lines": ["You are good"]}],
+                })}]},
+            }],
+        }
+        generate = pipeline["generate_slide_content"]
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch.dict(generate.__globals__, {
+                "urlopen": lambda *args, **kwargs: io.StringIO(json.dumps(response)),
+            }),
+            self.assertRaisesRegex(ValueError, "MAX_TOKENS"),
+        ):
+            generate("Song List\nPraise and Worship\nYou are good")
+
+    def test_blocked_prompt_is_reported_without_missing_candidate_error(self):
+        generate = pipeline["generate_slide_content"]
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch.dict(generate.__globals__, {
+                "urlopen": lambda *args, **kwargs: io.StringIO(
+                    '{"promptFeedback": {"blockReason": "SAFETY"}}'
+                ),
+            }),
+            self.assertRaisesRegex(ValueError, "blocked the message"),
+        ):
+            generate("Song List\nPraise and Worship\nYou are good")
+
+    def test_whatsapp_mentions_are_removed_but_lyrics_and_emails_kept(self):
+        message = ("Song List\nI will sing your praise @2345528113808\n"
+                   "@164020573180067 @191285176610939\nWrite to choir@church.org\n"
+                   "Hallelujah @ 3 o'clock")
+        self.assertEqual(pipeline["remove_mentions"](message),
+                         "Song List\nI will sing your praise\n"
+                         "Write to choir@church.org\nHallelujah @ 3 o'clock")
+
+
+if __name__ == "__main__":
+    unittest.main()

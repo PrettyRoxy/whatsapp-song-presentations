@@ -1,0 +1,15 @@
+.git
+.venv
+node_modules
+__pycache__
+runtime
+data
+*.zip
+*.mp4
+message.txt
+credentials.json
+token.json
+google_settings.json
+presentation_history.sqlite3*
+song_library_cache.json*
+.env

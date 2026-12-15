@@ -221,3 +221,7 @@ have produced output; check Drive before running
 `presentation_history.sqlite3`, `song_library_cache.json`, `runtime/` (queue,
 logs and the WhatsApp linked session) and `data/` (the cloud state volume). All
 are excluded by `.gitignore`.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Song slides explained</title>
+<meta name="claude:search" content="A plain-language guide to a system that turns a song list posted in a WhatsApp group into Google Slides, one slide per song, with a checking report. It has a clickable step-by-step walk-through from the posted message to the finished deck, plus what to post, how songs are told apart, what happens with partial lyrics, and what to watch for. It reads like an illustrated how-it-works page or user guide.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#1a0d12);--ink:light-dark(#1f1416,#f6eef0);--soft:light-dark(#5e4c51,#cdb9bf);
+--wine:light-dark(#6b1d33,#3a0f1c);--wine-ink:#fbf3f5;--gold:light-dark(#d9961c,#f0b545);
+--panel:light-dark(#f7f0f2,#2a161d);--line:light-dark(#e6d7dc,#4a2a35);--chat:light-dark(#dcf8c6,#1f3a2a);--slide:light-dark(#ffffff,#24141a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"DM Serif Display",Georgia,serif;font-weight:400;line-height:1.08;margin:0 0 .4em}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(28px,3.6vw,40px)}h3{font-size:22px}
+p{margin:0 0 1em;max-width:68ch}
+.band{padding-block:clamp(32px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.hero{background:var(--wine);color:var(--wine-ink)}
+.hero p{color:#f1dde3;font-size:19px}
+.hero .lead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:clamp(24px,4vw,56px);align-items:center}
+@media(max-width:860px){.hero .lead{grid-template-columns:minmax(0,1fr)}}
+.nav{display:flex;gap:18px;overflow-x:auto;padding-top:20px;font-size:15px}
+.nav a{color:#f6d79a;flex:none;text-decoration:none;border-bottom:1px solid #f6d79a66}
+/* walk-through */
+.stage{background:#00000026;border-radius:18px;padding:18px}
+.flow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.flow button{all:unset;cursor:pointer;text-align:center;font-size:13px;line-height:1.2;padding:8px 2px;border-radius:12px;color:#f1dde3;min-height:44px}
+.flow button svg{display:block;margin:0 auto 4px;width:30px;height:30px}
+.flow button[aria-current=true]{background:var(--gold);color:#2a1206}
+.flow button:focus-visible,.ctl button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.view{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;background:#fff1;border-radius:14px;padding:14px;min-height:250px}
+@media(max-width:520px){.view{grid-template-columns:minmax(0,1fr)}.flow button span{font-size:12px}}
+.view .say h3{color:#fff;margin-bottom:.3em}.view .say p{font-size:16px;color:#f1dde3;margin:0}
+.ctl{display:flex;gap:10px;margin-top:12px;align-items:center}
+.ctl button{font:600 15px "Source Sans 3",sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:0;cursor:pointer;background:#fff;color:var(--wine)}
+.ctl button.ghost{background:transparent;color:#fff;box-shadow:inset 0 0 0 2px #fff8}
+.ctl small{margin-left:auto;color:#f1dde3}
+.pic{display:flex;flex-direction:column;gap:8px;justify-content:center}
+.bubble{background:var(--chat);color:var(--ink);border-radius:12px 12px 12px 3px;padding:10px 12px;font-size:14px;line-height:1.35;white-space:pre-line}
+.mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.sl{aspect-ratio:16/9;background:#2a0b16;color:#fff;border-radius:6px;padding:6px;font-size:10px;line-height:1.25;overflow:hidden;box-shadow:0 2px 0 #0004}
+.sl b{display:block;color:var(--gold);font-size:10px}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:#fff;color:var(--wine)}
+.tag.no{background:#ffd9d9;color:#7a1010}.tag.ok{background:#d9f5df;color:#0f5a23}
+/* sections */
+.alt{background:var(--panel)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:clamp(20px,3vw,40px)}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:22px}
+.alt .card{background:var(--slide)}
+ol.do{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:14px}
+ol.do li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start}
+ol.do li::before{content:counter(s);display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--wine);color:#fff;font:22px "DM Serif Display",serif}
+ol.do b{display:block}
+.msg{background:var(--chat);border-radius:14px 14px 14px 4px;padding:14px 16px;font:15px/1.45 "Source Sans 3",sans-serif;white-space:pre-line;max-width:420px}
+.msg mark{background:var(--gold);color:#2a1206;padding:0 3px;border-radius:3px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:760px){.split{grid-template-columns:minmax(0,1fr)}}
+.big{font:clamp(40px,6vw,64px)/1 "DM Serif Display",serif;color:var(--wine)}
+:root[data-theme=dark] .big{color:var(--gold)}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .big{color:var(--gold)}}
+.rows{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+@media(max-width:520px){.row{grid-template-columns:minmax(0,1fr);gap:2px}}
+.row b{color:var(--wine)}:root[data-theme=dark] .row b{color:var(--gold)}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .row b{color:var(--gold)}}
+.yes,.no{padding-left:28px;position:relative;margin:0 0 10px}
+.yes::before,.no::before{position:absolute;left:0;top:0;font-weight:700}
+.yes::before{content:"✓";color:#1c8a3c}.no::before{content:"✕";color:#b3261e}
+.foot{background:var(--wine);color:#f1dde3;font-size:15px}
+.foot h2{color:#fff}
+.sheet{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin-top:10px}
+.sheet div{background:#00000026;border-radius:14px;padding:16px}
+.sheet b{color:#f6d79a;display:block;margin-bottom:4px}
+@media(prefers-reduced-motion:no-preference){.view{transition:opacity .2s}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+ <div class="wrap">
+  <div class="lead">
+   <div>
+    <h1>Post a song list. Get the slides.</h1>
+    <p>Someone posts the songs in the WhatsApp group. A few minutes later a finished Google Slides presentation is in your Drive, one slide per song, with a short report on anything a person should check. Both go in a folder for that service, such as "12-20-2026 Sunday Service".</p>
+    <p>It runs on a small computer in the cloud, day and night, so your laptop can be off.</p>
+   </div>
+   <div class="stage" aria-label="Step-by-step walk-through">
+    <div class="flow" id="flow" role="tablist"></div>
+    <div class="view" id="view" aria-live="polite"></div>
+    <div class="ctl">
+     <button class="ghost" id="prev" type="button">Back</button>
+     <button id="next" type="button">Next step</button>
+     <small id="count"></small>
+    </div>
+   </div>
+  </div>
+  <nav class="nav" aria-label="Sections">
+   <a href="#post">What to post</a><a href="#songs">One song, one slide</a><a href="#partial">Short lyrics</a><a href="#report">The report</a><a href="#where">Where it runs</a><a href="#watch">Good to know</a>
+  </nav>
+ </div>
+</header>
+
+<section class="band" id="post">
+ <div class="wrap split">
+  <div>
+   <h2>What you post decides everything</h2>
+   <p>The system only reacts to one WhatsApp group and only to messages that look like a song list. Everything else in the group is ignored, and it never sends anything back to the group.</p>
+   <ol class="do">
+    <li><div><b>Include the words "Song List" or "Praise and Worship".</b>Capitals don't matter, but they must be separate words. "Songlist" or "Song-List" won't count.</div></li>
+    <li><div><b>Give the list its own first line.</b>The first line is the list's name, for example "Sunday 20 December Song List". Posting again with the same first line counts as an update: you get a new version, and the old one stays in Drive.</div></li>
+    <li><div><b>Number each song.</b>"1.", "2.", "3." tells the system exactly where each new song starts.</div></li>
+    <li><div><b>Paste the words, or at least a clear first line.</b>Full lyrics are used as written. A short excerpt can be filled in from your song library (more below).</div></li>
+   </ol>
+  </div>
+  <div>
+   <div class="msg">A good message looks like this:
+
+<mark>Sunday 20 December Song List</mark>
+<mark>1.</mark> Hark! the herald angels sing
+Glory to the newborn King
+Peace on earth, and mercy mild
+<mark>2.</mark> O come, all ye faithful
+Joyful and triumphant
+<mark>3.</mark> Feliz Navidad</div>
+   <p style="margin-top:12px;color:var(--soft);font-size:15px">Highlighted: the list's name with the trigger words, and the song numbers.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="songs">
+ <div class="wrap">
+  <h2>Every song gets exactly one slide</h2>
+  <p>A song is never cut across several slides. If a song is long, the writing on that slide simply gets smaller so the whole song fits, though never smaller than size 12. Songs longer than 24 lines are flagged in the report, so someone can check they're still easy to read.</p>
+  <div class="cols" style="margin-top:20px">
+   <div class="card"><h3>First guess</h3><p>An AI reading assistant (Google's Gemini) reads the message and marks where each song starts and ends. It is told to keep each song whole and to treat each number as a new song.</p></div>
+   <div class="card"><h3>Double-check</h3><p>The system then compares the result with your message, word for word. If anything was dropped, moved or changed, it ignores the AI's version and splits your message itself, using the song numbers and headings.</p></div>
+   <div class="card"><h3>Rejoin pieces</h3><p>If one song came back in pieces, for example three pieces all titled "1. Hark! the herald angels sing", they're stitched back together. Pieces under a general heading like "Praise" or "Worship" are left apart, because those usually are different songs.</p></div>
+   <div class="card"><h3>Library check</h3><p>Two neighbouring pieces that match the same song in your library are treated as one song too.</p></div>
+  </div>
+  <p style="margin-top:20px"><b>The one blind spot:</b> two unnumbered pieces under "Praise" that aren't in the library. The system can't know they belong together, so they become two slides. Numbering your songs avoids this.</p>
+ </div>
+</section>
+
+<section class="band" id="partial">
+ <div class="wrap">
+  <h2>When only part of a song is posted</h2>
+  <p>Your song library is the folder of PowerPoint and ProPresenter files in your Google Drive. The system reads the typed words in them. Slides saved as pictures can't be read.</p>
+  <div class="split" style="margin-top:16px">
+   <div class="card">
+    <span class="tag ok">Found in the library</span>
+    <h3 style="margin-top:12px">The full song is filled in</h3>
+    <p>If a distinctive line you posted, or the song's exact title, points to exactly one song in the library, the slide gets that song's full stored words, every verse in order. Notes such as "(3x)" are kept.</p>
+   </div>
+   <div class="card">
+    <span class="tag no">Not found, or not sure</span>
+    <h3 style="margin-top:12px">Your words are kept exactly</h3>
+    <p>Nothing is ever made up, not by the system and not by the AI. The slide shows what was posted, and the report names the song and says why it wasn't filled in.</p>
+   </div>
+  </div>
+  <div class="rows" style="margin-top:22px">
+   <div class="row"><b>No reliable match</b><span>The song isn't in the library. Add a typed copy of it, or post the full words.</span></div>
+   <div class="row"><b>Too short or common</b><span>A line like "You are good" fits too many songs, so it isn't expanded.</span></div>
+   <div class="row"><b>Two versions</b><span>The library has two different songs that start the same way. Post the title or a more distinctive line.</span></div>
+   <div class="row"><b>Wording differs</b><span>What was posted doesn't match the stored song, so it's left for a person to decide.</span></div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="report">
+ <div class="wrap split">
+  <div>
+   <h2>A report comes with every deck</h2>
+   <p>Next to each presentation in Drive there's a PDF in plain language: what worked, what needs a look (with song and slide numbers), and what to do next. A short version is also in the speaker notes of the first slide.</p>
+   <p>The checks confirm that the words on the slides came from your message or your library and were saved correctly. They can't tell whether lyrics are the right ones for your choir, or how the slides look on screen. <b>Always look through a deck before using it.</b></p>
+  </div>
+  <div class="card">
+   <h3>What the report can flag</h3>
+   <p class="yes">Songs filled in from the library, and which file they came from</p>
+   <p class="yes">Songs kept as posted, and why</p>
+   <p class="yes">Slides that may be hard to read (very long songs or lines)</p>
+   <p class="yes">Song boundaries the system had to guess</p>
+   <p class="no">Whether the lyrics are correct or the right version for your choir</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="where">
+ <div class="wrap split">
+  <div>
+   <h2>It runs in the cloud, not on your laptop</h2>
+   <p>Everything happens on a small rented computer at Microsoft Azure, covered by the free Azure for Students offer. It's always on and restarts itself if it crashes or reboots.</p>
+   <p>It's linked to WhatsApp the same way WhatsApp Web is, as a "linked device" on your phone's account. It uses your Google account to make the slides and save the reports in Drive.</p>
+  </div>
+  <div class="card">
+   <div class="big">About 20 seconds</div>
+   <p>Time the test carol list took from start to finished deck, once the message reached the server.</p>
+   <div class="big" style="margin-top:14px">$0 a month</div>
+   <p>The computer itself is free. Its internet address costs a few dollars a month, which comes out of the $100 student credit. The credit lasts 12 months and can be renewed each year while you're a student.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="watch">
+ <div class="wrap">
+  <h2>Good to know</h2>
+  <div class="cols">
+   <div class="card"><h3>It listens to one group</h3><p>Right now that's the group called "Test". It can be switched to the real choir group whenever you're ready.</p></div>
+   <div class="card"><h3>Keep the laptop version off</h3><p>The cloud computer and the laptop share one WhatsApp link. Running both at once would make them clash, so the laptop's background tasks were removed on purpose.</p></div>
+   <div class="card"><h3>If a list can't be finished</h3><p>It's put aside for review instead of being tried again blindly, so you never get accidental duplicate decks. It can then be re-run safely.</p></div>
+   <div class="card"><h3>WhatsApp may change</h3><p>The WhatsApp connection uses an unofficial tool. A WhatsApp update can break it, and unofficial tools carry a small risk of account restrictions.</p></div>
+   <div class="card"><h3>Privacy</h3><p>The text of song-list messages is sent to Google's Gemini to be organised. Presentations and reports are stored in your own Google Drive. Other chat in the group is ignored and not stored.</p></div>
+   <div class="card"><h3>Getting help</h3><p>Ask Claude in this project. The server's details and how to update it are saved, so changes can be made without starting over.</p></div>
+  </div>
+ </div>
+</section>
+
+<footer class="band foot">
+ <div class="wrap">
+  <h2>Cheat sheet</h2>
+  <div class="sheet">
+   <div><b>To make slides</b>Post in the group with "Song List" in the first line, and number the songs.</div>
+   <div><b>To change a list</b>Post again with the same first line. You get a new version; the old one stays.</div>
+   <div><b>To get full lyrics</b>Keep each song as a typed file in the library folder, and post a distinctive line or its exact title.</div>
+   <div><b>Where to find it</b>In your Drive output folder, inside the service's folder, e.g. "12-20-2026 Sunday Service". The date comes from the list's first line; with no date there, it's the coming Sunday.</div>
+   <div><b>Before using a deck</b>Read the report and flip through every slide.</div>
+  </div>
+ </div>
+</footer>
+
+<script>
+{
+const I={
+phone:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="14" height="26" rx="3"/><path d="M14 25h4"/></svg>',
+door:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12l10-7 10 7v15H6z"/><path d="M12 27v-8h8v8"/></svg>',
+read:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10a2 2 0 0 1 2 2v17a2 2 0 0 0-2-2H4zM28 7H18a2 2 0 0 0-2 2v17a2 2 0 0 1 2-2h10z"/></svg>',
+check:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="12"/><path d="M10 16l4 4 8-8"/></svg>',
+lib:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 5h5v22H6zM13 5h5v22h-5zM20 6l5-1 3 21-5 1z"/></svg>',
+slide:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="7" width="24" height="15" rx="2"/><path d="M16 22v5M11 27h10"/></svg>',
+doc:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 4h11l6 6v18H8z"/><path d="M19 4v6h6M12 17h9M12 22h9"/></svg>'};
+const msg='Christmas Carols Song List\n1. Hark! the herald angels sing\nGlory to the newborn King\n2. O come, all ye faithful\n3. Feliz Navidad';
+const songs=[['Hark! the herald angels sing','Glory to the newborn King · Peace on earth…'],['O come, all ye faithful','Joyful and triumphant…'],['Feliz Navidad','Feliz Navidad · Próspero año…']];
+const deck=songs.map(s=>'<div class="sl"><b>'+s[0]+'</b>'+s[1]+'</div>').join('');
+const S=[
+{i:'phone',n:'Post',t:'Someone posts the songs',d:'A member posts a song list in the chosen WhatsApp group, like any other message.',p:'<div class="bubble">'+msg+'</div>'},
+{i:'door',n:'Notice',t:'The system notices it',d:'It only reacts to the chosen group, and only if the message says "Song List" or "Praise and Worship". Anything else is ignored. The message joins a queue so nothing gets lost.',p:'<div><span class="tag ok">"Song List" found</span></div><div><span class="tag no">"See you at rehearsal": ignored</span></div>'},
+{i:'read',n:'Read',t:'An assistant sorts the songs',d:'Google\'s Gemini reads the message and marks where each song starts and ends. It may only organise the words you sent; it is not allowed to add any.',p:songs.map((s,k)=>'<div class="bubble">Song '+(k+1)+': '+s[0]+'</div>').join('')},
+{i:'check',n:'Check',t:'Every word is checked',d:'Each line is compared with your original message. Anything not in your message is thrown out. If a song came back split into pieces, the pieces are joined again.',p:'<div><span class="tag ok">All lines found in the message</span></div><div><span class="tag ok">3 songs, 3 slides</span></div>'},
+{i:'lib',n:'Library',t:'Short songs are filled in',d:'If a song was only partly posted, it looks it up in your song library in Drive. If it finds exactly one match, it uses the full stored words. If not, it keeps what you posted and notes it.',p:'<div class="bubble">"Feliz Navidad" → full song found in the library</div>'},
+{i:'slide',n:'Slides',t:'The slides are made',d:'It copies your slide design, puts each song on its own slide, shrinks the text if a song is long, then reads the saved slides back to make sure the words were saved correctly.',p:'<div class="mini">'+deck+'</div>'},
+{i:'doc',n:'Report',t:'A report is saved beside it',d:'A short PDF lands next to the slides in Drive, saying what worked and what a person should check, with slide numbers.',p:'<div class="bubble">Report: 3 songs. 1 filled in from the library. Please check slide 3.</div>'}];
+let at=0;
+const flow=document.getElementById('flow'),view=document.getElementById('view'),count=document.getElementById('count');
+flow.innerHTML=S.map((s,k)=>'<button type="button" role="tab" data-k="'+k+'">'+I[s.i]+'<span>'+s.n+'</span></button>').join('');
+function show(k){at=(k+S.length)%S.length;const s=S[at];
+ view.innerHTML='<div class="say"><h3>'+s.t+'</h3><p>'+s.d+'</p></div><div class="pic">'+s.p+'</div>';
+ flow.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-current',j===at));
+ count.textContent='Step '+(at+1)+' of '+S.length;
+ document.getElementById('next').textContent=at===S.length-1?'Start again':'Next step';}
+flow.addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(+b.dataset.k)});
+document.getElementById('next').addEventListener('click',()=>show(at+1));
+document.getElementById('prev').addEventListener('click',()=>show(at-1));
+flow.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(at+1);if(e.key==='ArrowLeft')show(at-1)});
+show(0);
+}
+</script>
+</body>
+</html>

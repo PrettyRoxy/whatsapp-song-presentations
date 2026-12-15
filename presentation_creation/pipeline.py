@@ -347,6 +347,11 @@ def publish_message(message, args):
             return {"status": "unchanged", **existing["presentation"], "version": existing["version"]}
         version = previous["version"] + 1 if previous else 1
         name = set_name if version == 1 else f"{set_name} — revision {version}"
+        if settings.get("service_folders", True):
+            # e.g. "12-20-2026 Sunday Service" inside the output folder.
+            from presentation_creation.service_date import service_folder_name
+            # The set's name is its original first line, so updates keep its date.
+            folder_id = publisher.subfolder(folder_id, service_folder_name(set_name))
         presentation = publisher.publish(
             content, template_id, folder_id, name)
         try:

@@ -201,6 +201,28 @@ class GoogleSlidesPublisher:
         self.drive = drive
         self.slides = slides
 
+    def subfolder(self, parent_id, name):
+        """ID of the folder called `name` inside `parent_id`, creating it if missing.
+
+        An existing folder with that exact name (made by the app or by hand) is
+        reused, so every revision for a service lands in the same place.
+        """
+        def quoted(value):
+            return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+        found = self.drive.files().list(
+            q=(f"name = {quoted(name)} and {quoted(parent_id)} in parents and "
+               f"mimeType = '{FOLDER_MIME}' and trashed = false"),
+            fields="files(id)", pageSize=1, orderBy="createdTime",
+            supportsAllDrives=True, includeItemsFromAllDrives=True,
+        ).execute().get("files", [])
+        if found:
+            return found[0]["id"]
+        created = self.drive.files().create(
+            body={"name": name, "mimeType": FOLDER_MIME, "parents": [parent_id]},
+            fields="id", supportsAllDrives=True,
+        ).execute()
+        return created["id"]
+
     def publish(self, content, template_id, folder_id, name):
         """Create a new presentation; never mutate the original reference."""
         copy_id = None

@@ -18,18 +18,17 @@ as image-based, matching the ProPresenter rule.
 Requires striprtf>=0.0.29,<0.1. The local JSON cache contains song data only.
 """
 
-from collections import deque
 import hashlib
+import io
 import json
 import os
-from pathlib import Path
 import re
-import io
 import tempfile
-from xml.etree import ElementTree
 import zipfile
 import zlib
-
+from collections import deque
+from pathlib import Path
+from xml.etree import ElementTree
 
 _CACHE_VERSION = 2
 _FOLDER_MIME = "application/vnd.google-apps.folder"
@@ -261,7 +260,8 @@ def parse_pro(data, filename=""):
     warnings = []
     if groups or arrangements:
         referenced = {identifier for identifier, _ in ordered_cues if identifier}
-        unreferenced = sum(bool(slides) and (not identifier or identifier not in referenced) for identifier, slides in cues)
+        unreferenced = sum(bool(slides) and (not identifier or identifier not in referenced)
+                           for identifier, slides in cues)
         if unreferenced:
             warnings.append(
                 f"Included {unreferenced} stored lyric cue(s) outside the selected arrangement/group order; "
@@ -422,9 +422,11 @@ def _save_cache(path, folder_id, entries, warnings):
     temporary = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False) as handle:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".",
+                                         suffix=".tmp", delete=False) as handle:
             temporary = Path(handle.name)
-            json.dump({"version": _CACHE_VERSION, "folder_id": folder_id, "entries": entries}, handle, ensure_ascii=False)
+            json.dump({"version": _CACHE_VERSION, "folder_id": folder_id, "entries": entries}, handle,
+                      ensure_ascii=False)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)
@@ -481,9 +483,11 @@ def load_library(drive, folder_id, cache_path):
                     raise ValueError
                 if response.get("incompleteSearch"):
                     complete_listing = False
-                    warnings.append(f"Drive reported an incomplete search for song folder {current}; library may be incomplete.")
+                    warnings.append(f"Drive reported an incomplete search for song folder {current}; "
+                                    "library may be incomplete.")
                 for item in response.get("files", []):
-                    if not isinstance(item, dict) or not all(isinstance(item.get(key), str) and item[key] for key in ("id", "name", "mimeType")):
+                    if not isinstance(item, dict) or not all(isinstance(item.get(key), str) and item[key]
+                                                             for key in ("id", "name", "mimeType")):
                         raise ValueError
                     if item["mimeType"] == _FOLDER_MIME:
                         folders.append(item["id"])
@@ -504,7 +508,8 @@ def load_library(drive, folder_id, cache_path):
                 tokens.add(token)
             except (*remote_errors, ValueError) as error:
                 complete_listing = False
-                warnings.append(f"Could not completely list Drive song folder {current} ({type(error).__name__}); library may be incomplete.")
+                warnings.append(f"Could not completely list Drive song folder {current} ({type(error).__name__}); "
+                                "library may be incomplete.")
                 break
     entries = {}
     songs = []
@@ -519,7 +524,8 @@ def load_library(drive, folder_id, cache_path):
             try:
                 data = service.get_media(fileId=identifier, supportsAllDrives=True).execute()
             except remote_errors as error:
-                warnings.append(f"Could not read {item['name']} ({identifier}, {type(error).__name__}); excluded until next sync.")
+                warnings.append(
+                    f"Could not read {item['name']} ({identifier}, {type(error).__name__}); excluded until next sync.")
                 continue
             try:
                 parsed = parse_song_file(data, item["name"])
@@ -540,5 +546,6 @@ def load_library(drive, folder_id, cache_path):
     # only on disk for reuse after access returns, never in the current result.
     cache_entries = entries if complete_listing else {**cached, **entries}
     _save_cache(cache_path, folder_id, cache_entries, warnings)
-    fingerprint_data = json.dumps({"version": _CACHE_VERSION, "folder_id": folder_id, "entries": entries}, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    fingerprint_data = json.dumps({"version": _CACHE_VERSION, "folder_id": folder_id, "entries": entries},
+                                  sort_keys=True, ensure_ascii=False).encode("utf-8")
     return {"songs": songs, "warnings": warnings, "fingerprint": hashlib.sha256(fingerprint_data).hexdigest()}

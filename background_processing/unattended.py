@@ -21,18 +21,17 @@ replayed IDs return the original job without changing its state or message.
 """
 
 import argparse
-from contextlib import contextmanager
 import json
 import logging
-from logging.handlers import RotatingFileHandler
 import os
-from pathlib import Path
 import runpy
 import sqlite3
 import subprocess
 import sys
 import time
-
+from contextlib import contextmanager
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_STATE = Path(os.environ.get("SONG_RUNTIME_DIR") or ROOT / "runtime")
@@ -114,7 +113,8 @@ def recover_interrupted(connection):
         return connection.execute(
             "UPDATE jobs SET status='review', error=?, "
             "finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='running'",
-            ("Worker stopped during processing. Check Drive and presentation history before retrying; output may already exist.",),
+            ("Worker stopped during processing. Check Drive and presentation history before retrying; "
+             "output may already exist.",),
         ).rowcount
 
 
@@ -284,7 +284,8 @@ def publish_job(job, timeout=1800):
         return "ignored", {"status": "ignored", "reason": "No configured keyword matched."}, None
     try:
         result = json.loads(process.stdout)
-        if not isinstance(result, dict) or result.get("status") not in ("created", "unchanged") or not result.get("url"):
+        if (not isinstance(result, dict) or result.get("status") not in ("created", "unchanged")
+                or not result.get("url")):
             raise ValueError
     except (ValueError, TypeError):
         return "review", None, "Publisher returned an unexpected result. Check Drive before retrying."
@@ -293,7 +294,9 @@ def publish_job(job, timeout=1800):
 
 def run_worker(state, once=False):
     with worker_lock(state):
-        job_handle = contain_child_processes()
+        # Keep the Windows Job Object handle referenced for the process lifetime;
+        # dropping it would release child-process containment.
+        _job_handle = contain_child_processes()
         handler = RotatingFileHandler(state / "worker.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
         logger = logging.getLogger("song_worker")
         logger.setLevel(logging.INFO)
@@ -322,7 +325,7 @@ def run_worker(state, once=False):
             connection.close()
             logger.removeHandler(handler)
             handler.close()
-        # job_handle deliberately remains open until this process exits.
+        # _job_handle deliberately remains open until this process exits.
 
 
 def main():
@@ -354,7 +357,8 @@ def main():
                 if args.source_id is not None and not args.source_id.strip():
                     raise ValueError("Source ID cannot be empty.")
                 if args.keyword_only:
-                    matches_keywords = runpy.run_path(str(ROOT / "presentation_creation" / "pipeline.py"))["matches_keywords"]
+                    pipeline_path = str(ROOT / "presentation_creation" / "pipeline.py")
+                    matches_keywords = runpy.run_path(pipeline_path)["matches_keywords"]
                     if not matches_keywords(message):
                         print(json.dumps({"status": "ignored", "reason": "No configured keyword matched."}))
                         return 0
@@ -366,7 +370,8 @@ def main():
                 print(json.dumps({"job_id": args.job_id, "status": "pending"}))
             else:
                 rows = connection.execute(
-                    "SELECT id,status,submitted_at,started_at,finished_at,result,error FROM jobs ORDER BY id DESC LIMIT 30"
+                    "SELECT id,status,submitted_at,started_at,finished_at,result,error "
+                    "FROM jobs ORDER BY id DESC LIMIT 30"
                 ).fetchall()
                 print(json.dumps([dict(row) for row in rows], ensure_ascii=False, indent=2))
         finally:

@@ -1,6 +1,5 @@
-import unittest
-
 import copy
+import unittest
 
 from song_processing.song_plan import check_plan_coverage, merge_split_songs
 

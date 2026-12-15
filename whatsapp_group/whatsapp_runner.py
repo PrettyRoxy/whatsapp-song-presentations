@@ -5,7 +5,8 @@ List linked groups: .venv/Scripts/python.exe -m whatsapp_group.whatsapp_runner g
 Select an exact group ID: .venv/Scripts/python.exe -m whatsapp_group.whatsapp_runner select GROUP_ID
 Inspect connection: .venv/Scripts/python.exe -m whatsapp_group.whatsapp_runner status
 Install background intake after pairing and selection (commands run from project root):
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File background_processing/windows_runner.ps1 -Component WhatsApp -Action Install
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File background_processing/windows_runner.ps1 \
+-Component WhatsApp -Action Install
 
 Follow the live pairing browser's instructions. Choose Continue to WhatsApp Web
 if prompted. The current page may ask for the phone camera, opening WhatsApp,
@@ -34,18 +35,17 @@ The Node child receives SONG_PYTHON (this interpreter) to call back into Python.
 """
 
 import argparse
-from logging.handlers import RotatingFileHandler
-import logging
 import json
+import logging
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from background_processing.unattended import DEFAULT_STATE, _no_window, contain_child_processes, worker_lock
-
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = DEFAULT_STATE / "whatsapp"
@@ -84,7 +84,8 @@ def node_executable(command):
         # Missing, or saved on another machine/OS (e.g. a Windows config in a container).
         executable = _find_node()
     if not executable or not Path(executable).is_file():
-        raise ValueError("Node.js is missing or its saved path changed. Install Node 22.12+ and select the group again.")
+        raise ValueError(
+            "Node.js is missing or its saved path changed. Install Node 22.12+ and select the group again.")
     return executable
 
 
@@ -106,7 +107,9 @@ def launch(command, group_id=None):
             print(result.stderr, end="", file=sys.stderr, flush=True)
         return result.returncode
     with worker_lock(STATE):
-        job_handle = contain_child_processes()
+        # Keep the Windows Job Object handle referenced for the process lifetime;
+        # dropping it would release child-process containment.
+        _job_handle = contain_child_processes()
         if command != "run":
             with subprocess.Popen(
                 args, cwd=ROOT, env=environment, **_no_window(),
@@ -136,7 +139,7 @@ def launch(command, group_id=None):
         finally:
             logger.removeHandler(handler)
             handler.close()
-        # job_handle stays open until process exit; Windows also terminates the
+        # _job_handle stays open until process exit; Windows also terminates the
         # Node and browser children when Task Scheduler forcibly stops this task.
 
 

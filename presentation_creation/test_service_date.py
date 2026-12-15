@@ -1,5 +1,5 @@
-from datetime import date
 import unittest
+from datetime import date
 
 from presentation_creation.google_slides import FOLDER_MIME, GoogleSlidesPublisher
 from presentation_creation.service_date import service_date, service_folder_name

@@ -26,5 +26,7 @@ RUN chmod +x deploy/entrypoint.sh && useradd --create-home --uid 1000 app && mkd
 USER app
 
 VOLUME ["/data"]
+HEALTHCHECK --interval=60s --timeout=10s --start-period=180s --retries=3 \
+  CMD ["python", "/app/deploy/healthcheck.py"]
 ENTRYPOINT ["/usr/bin/tini", "--", "/app/deploy/entrypoint.sh"]
 CMD ["all"]

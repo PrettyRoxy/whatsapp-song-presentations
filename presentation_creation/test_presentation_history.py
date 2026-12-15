@@ -1,9 +1,9 @@
-from contextlib import closing
 import copy
-from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
+from pathlib import Path
 
 from presentation_creation.presentation_history import PresentationHistory
 
@@ -28,7 +28,8 @@ class PresentationHistoryTests(unittest.TestCase):
     def test_revisions_persist_without_losing_original_presentation(self):
         with PresentationHistory(self.path) as history:
             first = history.record("Sunday List", "original message", content(), presentation("original"))
-            second = history.record(" SUNDAY\n LIST ", "updated message", content("You are kind (3x)"), presentation("revision"))
+            second = history.record(" SUNDAY\n LIST ", "updated message", content("You are kind (3x)"),
+                                    presentation("revision"))
             self.assertEqual(first["version"], 1)
             self.assertEqual(second["version"], 2)
         with PresentationHistory(self.path) as history:
@@ -112,7 +113,10 @@ class PresentationHistoryTests(unittest.TestCase):
                 # Repair the deliberately damaged fixture for the next corrupt form.
                 with closing(sqlite3.connect(self.path)) as connection:
                     with connection:
-                        connection.execute("UPDATE presentation_history SET content = ?", ('{"title":"Sunday Song List","slides":[{"section":"Praise","lines":["You are good (3x)","Forever faithful"]}]}',))
+                        connection.execute(
+                            "UPDATE presentation_history SET content = ?",
+                            ('{"title":"Sunday Song List","slides":[{"section":"Praise",'
+                             '"lines":["You are good (3x)","Forever faithful"]}]}',))
                 with PresentationHistory(self.path) as history:
                     restored = history.lookup("Sunday")
                     self.assertEqual(restored["version"], 1)

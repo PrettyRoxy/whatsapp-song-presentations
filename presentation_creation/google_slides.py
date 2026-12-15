@@ -8,12 +8,11 @@ stored locally and must be treated as secrets.
 """
 
 import json
-from io import BytesIO
 import math
 import os
-from pathlib import Path
 import uuid
-
+from io import BytesIO
+from pathlib import Path
 
 SCOPES = (
     "https://www.googleapis.com/auth/drive",
@@ -295,7 +294,7 @@ class GoogleSlidesPublisher:
             if box_height:
                 # Slides API cannot enable shrink-on-overflow; size long songs explicitly.
                 font_requests = []
-                for page, slide in zip(saved.get("slides", []), content["slides"]):
+                for page, slide in zip(saved.get("slides", []), content["slides"], strict=False):
                     size = fit_font_size(len(slide["lines"]), box_height, base_font)
                     if size >= base_font:
                         continue
@@ -315,7 +314,7 @@ class GoogleSlidesPublisher:
             if "evaluation" in content:
                 if len(saved.get("slides", [])) != len(content["slides"]):
                     raise ValueError("Saved slide count differs from the generated content.")
-                for page, expected in zip(saved["slides"], content["slides"]):
+                for page, expected in zip(saved["slides"], content["slides"], strict=False):
                     expected_text = " ".join("\n".join(expected["lines"]).split())
                     actual_texts = [" ".join(text.split()) for text in _shape_texts(page.get("pageElements", []))]
                     if expected_text not in actual_texts:

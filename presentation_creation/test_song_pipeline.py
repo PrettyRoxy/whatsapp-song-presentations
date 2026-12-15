@@ -1,11 +1,10 @@
 import io
 import json
 import os
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
 from unittest.mock import patch
-
 
 pipeline = runpy.run_path(str(Path(__file__).with_name("pipeline.py")))
 

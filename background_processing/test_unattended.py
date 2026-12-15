@@ -1,17 +1,24 @@
 """Queue durability and interrupted-publish safety; no network or real task changes."""
 
 import json
-import os
 import multiprocessing
-from pathlib import Path
+import os
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from background_processing.unattended import (
-    ROOT, claim_next, connect_queue, enqueue, finish, recover_interrupted, retry, worker_lock,
+    ROOT,
+    claim_next,
+    connect_queue,
+    enqueue,
+    finish,
+    recover_interrupted,
+    retry,
+    worker_lock,
 )
 
 
@@ -246,6 +253,7 @@ class InboxTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "POSIX process-group handling")
     def test_posix_timeout_kills_the_whole_child_process_group(self):
         import time
+
         from background_processing.unattended import _run_contained
         marker = self.state / "grandchild.pid"
         script = (
@@ -269,6 +277,7 @@ class InboxTests(unittest.TestCase):
 
     def test_publish_job_uses_current_interpreter_and_platform_flags(self):
         from unittest import mock
+
         import background_processing.unattended as unattended
         completed = subprocess.CompletedProcess([], 0, "", "")
         with mock.patch.object(unattended, "_run_contained", return_value=completed) as run:
@@ -288,6 +297,7 @@ class InboxTests(unittest.TestCase):
 
     def test_node_executable_falls_back_when_saved_path_is_from_another_machine(self):
         from unittest import mock
+
         import whatsapp_group.whatsapp_runner as runner
         node = self.state / ("node.exe" if os.name == "nt" else "node")
         node.write_text("")
@@ -304,6 +314,7 @@ class InboxTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "POSIX permissions")
     def test_posix_secure_state_restricts_folder_without_windows_tools(self):
         from unittest import mock
+
         import whatsapp_group.whatsapp_runner as runner
         target = self.state / "whatsapp"
         with mock.patch.object(runner, "STATE", target):

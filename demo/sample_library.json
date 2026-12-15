@@ -1,0 +1,19 @@
+{
+  "warnings": [],
+  "fingerprint": "demo-library-v1",
+  "songs": [
+    {"id": "demo-amazing-grace", "name": "Amazing Grace.pro", "title": "Amazing Grace",
+     "modified_time": "2026-11-01T00:00:00Z",
+     "slides": [
+       ["Amazing grace how sweet the sound", "That saved a wretch like me", "I once was lost but now am found", "Was blind but now I see"],
+       ["'Twas grace that taught my heart to fear", "And grace my fears relieved", "How precious did that grace appear", "The hour I first believed"],
+       ["When we've been there ten thousand years", "Bright shining as the sun", "We've no less days to sing God's praise", "Than when we'd first begun"]
+     ]},
+    {"id": "demo-holy-holy-holy", "name": "Holy Holy Holy.pro", "title": "Holy, Holy, Holy",
+     "modified_time": "2026-11-01T00:00:00Z",
+     "slides": [
+       ["Holy, holy, holy! Lord God Almighty!", "Early in the morning our song shall rise to Thee", "Holy, holy, holy! Merciful and mighty!", "God in three Persons, blessed Trinity!"],
+       ["Holy, holy, holy! All the saints adore Thee", "Casting down their golden crowns around the glassy sea", "Cherubim and seraphim falling down before Thee", "Which wert and art and evermore shalt be"]
+     ]}
+  ]
+}

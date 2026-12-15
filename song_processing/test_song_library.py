@@ -2,14 +2,13 @@
 
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
 from song_processing.song_library import load_library, parse_pptx, parse_pro
-
 
 _P = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
 _A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
@@ -31,7 +30,8 @@ def pptx(slides, order=None, notes="Operator note: start softly"):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         ids = "".join(f'<p:sldId id="{255 + n}" r:id="rId{n}"/>' for n in order)
-        archive.writestr("ppt/presentation.xml", f"<p:presentation {_P} {_R}><p:sldIdLst>{ids}</p:sldIdLst></p:presentation>")
+        archive.writestr("ppt/presentation.xml",
+                         f"<p:presentation {_P} {_R}><p:sldIdLst>{ids}</p:sldIdLst></p:presentation>")
         rels = "".join(f'<Relationship Id="rId{n}" Target="slides/slide{n}.xml"/>' for n in range(1, len(slides) + 1))
         archive.writestr("ppt/_rels/presentation.xml.rels",
                          f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>')
@@ -89,7 +89,8 @@ def cue(identifier, text=None, *, rtf=None, extra_actions=()):
 
 
 def group(identifier, cue_ids):
-    return field(1, field(1, uid(identifier)) + field(2, "Rehearsal group")) + b"".join(field(2, uid(value)) for value in cue_ids)
+    return (field(1, field(1, uid(identifier)) + field(2, "Rehearsal group"))
+            + b"".join(field(2, uid(value)) for value in cue_ids))
 
 
 def arrangement(identifier, group_ids):
@@ -116,7 +117,8 @@ class ProPresenterParsingTests(unittest.TestCase):
         )
         result = parse_pro(data)
         self.assertEqual(result["slides"], [["Footsteps shine"], ["Lanterns wake"], ["Roads unfold"]])
-        self.assertTrue(any("outside the selected arrangement/group order" in warning for warning in result["warnings"]))
+        self.assertTrue(any("outside the selected arrangement/group order" in warning
+                            for warning in result["warnings"]))
 
     def test_group_and_cue_order_without_arrangements(self):
         data = document(
@@ -132,7 +134,8 @@ class ProPresenterParsingTests(unittest.TestCase):
             cue("b", "Let the morning in"),
             cue("c", r"Carry the lantern (3x)\line Through the gate"),
         ])
-        self.assertEqual(parse_pro(data)["slides"], [["Carry the lantern (3x)", "Through the gate"], ["Let the morning in"]])
+        self.assertEqual(parse_pro(data)["slides"],
+                         [["Carry the lantern (3x)", "Through the gate"], ["Let the morning in"]])
 
     def test_rtf_preserves_unicode_escaped_braces_and_surrogate_pairs(self):
         rtf = r"{\rtf1\ansi\ansicpg1252\uc1 Caf\'e9 \u233? \{lantern\} \u-10179?\u-8576?\line Ọjọ́ tuntun}"
@@ -180,7 +183,8 @@ class ProPresenterParsingTests(unittest.TestCase):
 class PowerPointParsingTests(unittest.TestCase):
     def test_presentation_order_line_breaks_and_non_lyric_text(self):
         data = pptx([
-            (pptx_shape(["Lanterns ", "wake", None, "Footsteps   shine"]) + pptx_shape(["7"], placeholder="sldNum"), False),
+            (pptx_shape(["Lanterns ", "wake", None, "Footsteps   shine"])
+             + pptx_shape(["7"], placeholder="sldNum"), False),
             (pptx_shape(["Opening line"], ["Second line"]), False),
             (pptx_shape(["Hidden operator words"]), True),
         ], order=[2, 1, 3])
@@ -255,10 +259,12 @@ def drive_file(identifier, name=None, modified="t1", folder=False):
 class SongLibraryCacheTests(unittest.TestCase):
     def test_nested_paginated_sync_reuses_updates_and_removes_records(self):
         drive = MemoryDrive()
-        drive.pages[("root", None)] = {"files": [drive_file("a"), drive_file("sub", folder=True)], "nextPageToken": "p2"}
+        drive.pages[("root", None)] = {"files": [drive_file("a"), drive_file("sub", folder=True)],
+                                       "nextPageToken": "p2"}
         drive.pages[("root", "p2")] = {"files": [drive_file("b")]}
         drive.pages[("sub", None)] = {"files": [drive_file("c"), drive_file("root", folder=True)]}
-        drive.data = {identifier: document([cue(identifier, lyric)]) for identifier, lyric in (("a", "Amber morning"), ("b", "Blue river"), ("c", "Copper sky"))}
+        drive.data = {identifier: document([cue(identifier, lyric)])
+                      for identifier, lyric in (("a", "Amber morning"), ("b", "Blue river"), ("c", "Copper sky"))}
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "library.json"
             first = load_library(drive, "root", path)
@@ -278,7 +284,8 @@ class SongLibraryCacheTests(unittest.TestCase):
 
     def test_invalid_files_warn_and_do_not_prevent_usable_song(self):
         drive = MemoryDrive()
-        drive.pages[("root", None)] = {"files": [drive_file("good"), drive_file("bad"), drive_file("offline"), drive_file("other", "chart.pdf"),
+        drive.pages[("root", None)] = {"files": [drive_file("good"), drive_file("bad"), drive_file("offline"),
+                                                 drive_file("other", "chart.pdf"),
                                                  drive_file("lock", "~$good.pptx")]}
         drive.data = {"good": document([cue("a", "The lantern stays")]), "bad": b"bad"}
         drive.fail_downloads.add("offline")

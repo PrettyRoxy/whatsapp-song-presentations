@@ -1,0 +1,21 @@
+[project]
+name = "whatsapp-song-presentations"
+version = "1.0.0"
+description = "Turns WhatsApp song-list messages into one-slide-per-song Google Slides decks with a verification report."
+requires-python = ">=3.13"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["node_modules", "runtime", "data", "demo_output"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.coverage.run]
+source = ["background_processing", "evaluation_reports", "presentation_creation", "song_processing", "whatsapp_group", "demo"]
+omit = ["*/test_*.py"]
+
+[tool.coverage.report]
+show_missing = false
+skip_empty = true

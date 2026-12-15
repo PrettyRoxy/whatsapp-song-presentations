@@ -1,8 +1,8 @@
 """Render the plain-language evaluation model as a self-contained, linked PDF."""
 
+import os
 from functools import lru_cache
 from io import BytesIO
-import os
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
@@ -12,9 +12,8 @@ from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont, TTFError
+from reportlab.pdfbase.ttfonts import TTFError, TTFont
 from reportlab.platypus import KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer
-
 
 _INK = colors.HexColor("#172B3A")
 _MUTED = colors.HexColor("#465867")

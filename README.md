@@ -1,11 +1,47 @@
 # WhatsApp Song List → Google Slides
 
-Turns choir song-list messages posted in a WhatsApp group into styled, editable
-Google Slides presentations, with a plain-language PDF report explaining what was
-verified and what still needs a person to check.
+A choir posts a song list in WhatsApp; a few minutes later a one-slide-per-song
+Google Slides deck and a plain-language verification report are waiting in a
+dated Drive folder.
 
-The WhatsApp connection is **receive-only**: it never sends messages, replies, or
-links back to the group.
+[![tests](https://github.com/PrettyRoxy/whatsapp-song-presentations/actions/workflows/tests.yml/badge.svg)](https://github.com/PrettyRoxy/whatsapp-song-presentations/actions/workflows/tests.yml)
+
+| Generated deck | Evaluation report | Offline demo |
+|---|---|---|
+| ![Google Slides deck generated from a song list, one song per slide with the lyrics fitted to the template text box](docs/images/deck.png) | ![First page of the PDF evaluation report listing what worked, what needs attention, and next actions](docs/images/report.png) | ![Offline demo preview in a browser showing each slide's lyrics, font size and whether it came from the library or was kept as posted](docs/images/demo-preview.png) |
+
+## Try it in 30 seconds
+
+No Google, WhatsApp or Gemini account needed. The demo runs the real pipeline on
+public-domain hymns, with a recorded Gemini reply standing in for the API call.
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt        # Windows: .\.venv\Scripts\pip ...
+.venv/bin/python -m demo                         # add --live to call Gemini (needs GEMINI_API_KEY)
+```
+
+It writes to `demo_output/`:
+
+- `slides.html` – a preview of the deck (one card per slide, with the fitted font size)
+- `evaluation.pdf` – the same report that is uploaded next to real decks
+- `content.json` – the validated slide content
+
+Everything after the Gemini call is the production code path: source-text
+validation, split-song merging, library expansion, font fitting, the dated
+folder name and the PDF report. Only WhatsApp intake and the Drive upload are
+left out. A plain-language walkthrough for non-technical users is in
+[docs/how-it-works.html](docs/how-it-works.html).
+
+## The problem
+
+Every week someone in the choir posts the songs for Sunday in a WhatsApp group,
+and someone else retypes them into a slide deck. Messages are informal: some
+songs have full lyrics, some only a first line, numbering is inconsistent, and
+the same list is often re-posted with changes. Projected lyrics must be exactly
+right – a language model "helpfully" completing a hymn from memory is not
+acceptable – and the person running the system is not a developer, so it has to
+run unattended and explain itself in plain language.
 
 ## How it works
 
@@ -13,111 +49,151 @@ links back to the group.
 flowchart TD
     A[Text posted in the selected WhatsApp group] --> B{Right group, after activation,<br/>contains a trigger phrase?}
     B -- no --> X[Ignored]
-    B -- yes --> C[Durable local queue<br/>deduplicated by WhatsApp message ID]
+    B -- yes --> C[Durable SQLite queue<br/>deduplicated by WhatsApp message ID]
     C --> D[Background worker, one job at a time]
     D --> E[History check: duplicate, update, or new set]
     E --> F[Gemini splits the message into songs and sections]
-    F --> G[Python validates: every lyric line must come from the message]
-    G --> H[Match songs against the PowerPoint / ProPresenter library]
-    H --> I[Copy the Slides template and insert lyrics]
-    I --> J[Read back saved slides, upload PDF evaluation report]
-    J --> K[Record revision history]
+    F --> G{Every line found in the message?}
+    G -- no --> G2[Fall back to splitting on song numbers and headings]
+    G -- yes --> M
+    G2 --> M[Rejoin songs that came back in pieces]
+    M --> H[Expand partial songs from the PowerPoint / ProPresenter library<br/>only on a single reliable match]
+    H --> I[Copy the Slides template: one slide per song,<br/>font size fitted to the text box]
+    I --> J[Save to Drive folder 'MM-DD-YYYY Sunday Service']
+    J --> K[Read saved slides back, upload PDF evaluation report]
+    K --> L[Record revision history]
 ```
 
-- **No invented lyrics.** The model only organises supplied text; output not found
-  in the message is rejected. Songs are expanded only from a single reliable
-  library match. Unknown, conflicting, or ambiguous songs keep the supplied words
-  and are flagged.
-- **Honest reporting.** Each presentation gets a PDF covering what worked, what
-  needs attention (with song and slide numbers), and next actions. A short
-  summary goes into the first slide's speaker notes.
-- **Safe operation.** Crash-safe intake handoff, unique message IDs, sequential
-  processing, interrupted jobs held for review rather than retried blindly, and
-  revisions saved as new decks instead of overwriting old ones.
+1. **Intake.** A receive-only `whatsapp-web.js` listener (Node 22, headless
+   Chromium) watches one selected group and queues messages containing
+   "song list" or "praise and worship".
+2. **Segmentation.** Gemini marks where each song starts and ends. Python then
+   checks the result against the message; if anything was dropped, moved or
+   changed, the model's output is discarded and the message is split
+   deterministically on numbers and headings.
+3. **Merging.** Songs the model split into pieces (same numbered title, or
+   neighbouring pieces matching the same library song) are rejoined. Pieces
+   under generic headings like "Praise" are left apart.
+4. **Library expansion.** A partial song is filled in from the Drive library
+   only when a distinctive line or exact title points to exactly one song.
+   Otherwise the posted words are kept and the report says why.
+5. **Rendering.** Each song goes on exactly one slide. The Slides API cannot
+   shrink text on overflow, so the font size is computed from the line count and
+   the template box height (minimum 12 pt; songs over 24 lines are flagged).
+6. **Publishing.** The deck and report go into a dated folder, using the date in
+   the message heading or, failing that, the coming Sunday.
+
+## Engineering decisions and trade-offs
+
+**Correctness guarantees over convenience**
+
+- *No invented lyrics.* The model only organises supplied text. Any line not
+  found in the source message (or a matched library file) is rejected. This
+  costs some recall – a short or common first line is never expanded – but a
+  wrong lyric on screen is worse than a short one.
+- *Read-back verification.* After publishing, the saved slides are read back
+  from the Slides API and compared with what was intended, so the report
+  reflects what is actually in Drive, not what the code tried to write.
+- *Idempotent queue, no blind retries.* Messages are deduplicated by WhatsApp
+  message ID with a crash-safe handoff from the listener to the worker. A job
+  interrupted mid-publish may already have created a deck, so it is held in
+  `review` rather than retried automatically; a retry needs
+  `--acknowledge-duplicate-risk`.
+- *Revisions never overwrite.* Re-posting a list with the same first line
+  creates a new deck and records it in the history; earlier versions stay in
+  Drive.
+- *Honest reporting.* Every deck gets a PDF covering what worked, what needs
+  attention (with song and slide numbers) and next actions, grouped by cause.
+
+**Low-memory cloud deployment.** The listener and worker run in one Docker
+container on a 1 GB Azure for Students VM with swap. Chromium is launched with
+low-memory flags, Python processes jobs sequentially, and all state lives on a
+mounted `/data` volume so the container can be rebuilt freely. Scale-to-zero
+hosts are not an option because the WhatsApp session must stay connected.
+
+**Why receive-only.** The WhatsApp client is unofficial and carries
+account-restriction risk. Never sending anything keeps that risk and the blast
+radius of a bug minimal: the worst case is a missing or wrong deck in Drive,
+never a message to the group. Results are delivered through Drive instead.
+
+## Tech stack
+
+- **Python 3.13** – pipeline, queue worker, library import, report rendering
+  (`google-api-python-client`, `reportlab`, standard-library `sqlite3`/`urllib`)
+- **Google Gemini API** – song segmentation only
+- **Google Slides and Drive APIs** – template copy, publishing, library reads
+- **Node.js 22** – `whatsapp-web.js` listener with headless Chromium
+- **SQLite** – durable job queue and revision history
+- **Docker** on an Azure for Students Linux VM; GitHub Actions for CI
 
 ## Project layout
 
-| Folder | Responsibility |
+| Path | Responsibility |
 |---|---|
 | `whatsapp_group/` | Linked-device pairing, group selection, receive-only intake |
 | `background_processing/` | Durable SQLite queue, worker, Windows scheduled tasks |
-| `song_processing/` | Song segmentation, PowerPoint `.pptx` and ProPresenter `.pro` import, matching and expansion |
-| `presentation_creation/` | Main pipeline, Google Slides publishing, revision history |
+| `song_processing/` | Song segmentation checks, split-song merging, `.pptx`/`.pro` library import, matching and expansion |
+| `presentation_creation/` | Main pipeline, Google Slides publishing and font fitting, service date, revision history |
 | `evaluation_reports/` | Plain-language findings and PDF rendering |
+| `demo/` | Offline demo with sample message, sample library and recorded Gemini reply |
+| `deploy/` | Container entrypoint, Azure provisioning and redeploy scripts, cloud guide |
+| `docs/` | Non-technical walkthrough and screenshots |
 
-Settings, credentials, history, cache and `runtime/` stay in the project root and
-are excluded from version control.
+## Testing and CI
 
-## Run it in the cloud (laptop can be off)
+```bash
+python -m unittest discover     # ~125 Python tests
+npm test                        # 12 Node tests for the listener
+ruff check .
+```
 
-The app ships as a Docker container that runs the worker and WhatsApp listener
-24/7 on any Linux server. See [deploy/CLOUD.md](deploy/CLOUD.md).
+Tests use fakes for Gemini, Google APIs and WhatsApp, so they run offline.
+[GitHub Actions](.github/workflows/tests.yml) runs four jobs on every push and
+pull request: **lint** (ruff), **test** (Python under `coverage`, with the total
+written to the job summary, plus the Node tests), **demo** (runs
+`python -m demo` and uploads `demo_output/` as a downloadable artifact), and
+**docker** (builds the production image).
 
-## Requirements (local Windows setup)
+## Deployment
 
-- Windows, with the computer awake, online and signed in while processing
-- Python 3.13 and Node.js 22.12+
-- A Google Cloud project with the Drive and Slides APIs enabled and a Desktop app
-  OAuth client
-- A Gemini API key
+The app runs 24/7 as a single container. [deploy/CLOUD.md](deploy/CLOUD.md)
+covers provisioning the VM (`deploy/azure-provision.sh`), moving state from a
+local install, pairing WhatsApp once, and redeploying with one command
+(`deploy/deploy.sh`). The image includes a Docker `HEALTHCHECK`
+(`deploy/healthcheck.py`).
 
-## Setup
+## Local setup (Windows)
+
+Requirements: Python 3.13, Node.js 22.12+, a Google Cloud project with the Drive
+and Slides APIs enabled and a Desktop app OAuth client, and a Gemini API key.
+The computer must stay awake and online while processing.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 npm ci
+[Environment]::SetEnvironmentVariable('GEMINI_API_KEY', '<key>', 'User')   # then open a new terminal
 ```
 
-1. **Gemini key** – store it for your Windows user (never in source):
-   ```powershell
-   [Environment]::SetEnvironmentVariable('GEMINI_API_KEY', '<key>', 'User')
-   ```
-   Open a new terminal afterwards.
-2. **Google OAuth** – save the Desktop OAuth client as `credentials.json`.
-3. **Template** – convert your slide design to Google Slides. In a copy, put
-   `{{LYRICS}}` in the lyric text box of exactly one slide (optional:
-   `{{SECTION}}`, `{{TITLE}}`).
-4. **Settings** – copy `google_settings.example.json` to `google_settings.json`
-   and fill in the template, output folder, and library folder IDs.
-5. **First publish** (opens Google sign-in once and creates `token.json`):
-   ```powershell
-   .\.venv\Scripts\python.exe -m presentation_creation.pipeline --message-file .\message.txt --publish
-   ```
-6. **WhatsApp intake** (optional):
-   ```powershell
-   .\.venv\Scripts\python.exe -m whatsapp_group.whatsapp_runner pair
-   .\.venv\Scripts\python.exe -m whatsapp_group.whatsapp_runner groups
-   .\.venv\Scripts\python.exe -m whatsapp_group.whatsapp_runner select <GROUP_ID>
-   ```
-7. **Background tasks**:
-   ```powershell
-   .\background_processing\windows_runner.ps1 -Action Install
-   .\background_processing\windows_runner.ps1 -Component WhatsApp -Action Install
-   ```
+1. Save the Desktop OAuth client as `credentials.json`.
+2. Convert your slide design to Google Slides. In a copy, put `{{LYRICS}}` in
+   the lyric text box of exactly one slide (optional: `{{SECTION}}`, `{{TITLE}}`).
+3. Copy `google_settings.example.json` to `google_settings.json` and fill in the
+   template, output folder and library folder IDs.
+4. First publish (opens Google sign-in once and creates `token.json`):
+   `.\.venv\Scripts\python.exe -m presentation_creation.pipeline --message-file .\message.txt --publish`
+5. WhatsApp intake (optional): run `whatsapp_group.whatsapp_runner` with `pair`,
+   then `groups`, then `select <GROUP_ID>`.
+6. Background tasks: `.\background_processing\windows_runner.ps1 -Action Install`
+   and the same with `-Component WhatsApp`.
 
-## Everyday use
-
-Post a song list in the selected group containing `song list` or
-`praise and worship`, with a unique first line such as
-`Sunday 13 December Song List`. The first line identifies the set; reusing a
-heading is treated as an update to that set.
-
-```powershell
-.\.venv\Scripts\python.exe -m background_processing.unattended status
-.\.venv\Scripts\python.exe -m whatsapp_group.whatsapp_runner status
-.\background_processing\windows_runner.ps1 -Action Status
-```
-
-A job in `review` may already have produced output; check Drive before running
+**Everyday use.** Post a list containing "song list" or "praise and worship"
+with a unique first line such as `Sunday 13 December Song List`; reusing a
+heading is treated as an update. Check progress with
+`python -m background_processing.unattended status` and
+`python -m whatsapp_group.whatsapp_runner status`. A job in `review` may already
+have produced output; check Drive before running
 `retry <id> --acknowledge-duplicate-risk`.
-
-## Tests
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover
-npm test
-```
 
 ## Limitations
 
@@ -128,6 +204,9 @@ npm test
   standalone copy of the song also exists. A medley that is the *only* copy of a
   song and is named after it can still be expanded whole; keep each song in its
   own file, or move service decks out of the library folder.
+- Two unnumbered pieces under a generic heading that are not in the library
+  cannot be known to belong together and become two slides. Numbering songs
+  avoids this.
 - WhatsApp access uses the unofficial `whatsapp-web.js` linked-device client,
   which can break with WhatsApp changes and carries account-restriction risk.
 - Follow-up messages are only picked up if they contain a trigger phrase.
@@ -138,6 +217,7 @@ npm test
 
 ## Private files – never commit or share
 
-`credentials.json`, `token.json`, `google_settings.json`,
-`presentation_history.sqlite3`, `song_library_cache.json`, and `runtime/`
-(queue, logs, and the WhatsApp linked session).
+`credentials.json`, `token.json`, `google_settings.json`, `.env`,
+`presentation_history.sqlite3`, `song_library_cache.json`, `runtime/` (queue,
+logs and the WhatsApp linked session) and `data/` (the cloud state volume). All
+are excluded by `.gitignore`.

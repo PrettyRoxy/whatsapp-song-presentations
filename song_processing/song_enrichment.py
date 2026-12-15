@@ -8,11 +8,10 @@ is evidence of fidelity to the imported files, not universal lyric accuracy.
 Source stanza boundaries inspire layout; this module never changes theme/font.
 """
 
-from collections import Counter
-from statistics import median_low
 import re
 import unicodedata
-
+from collections import Counter
+from statistics import median_low
 
 _WORD = re.compile(r"(?:[^\W_]|[\u0300-\u036f])+(?:['’ʼ](?:[^\W_]|[\u0300-\u036f])+)*", re.UNICODE)
 _SUFFIX = re.compile(
@@ -27,7 +26,8 @@ _INSTRUCTION = re.compile(
 )
 # Each song is one slide. Beyond this many lines the fitted text gets small.
 LONG_SONG_LINES = 24
-_COMMON = set("a an and are as at be for from good he i in is it lord me my of oh on or our the this to we you your".split())
+_COMMON = set("a an and are as at be for from good he i in is it lord me my of oh on or our the this to we you "
+              "your".split())
 _ENTRY_NUMBER = re.compile(r"^\s*\d+\s*[.)]\s*")
 
 
@@ -324,7 +324,8 @@ def enrich_song_entries(plan, library):
         match, reason = _match(lines, groups, adjacent)
         if match is None:
             blocks.append({"section": section, "lines": lines, "entry_index": index})
-            warnings.append(f"Song entry {index + 1} ({section or 'unlabelled'}): {reason}; supplied excerpt saved unchanged.")
+            warnings.append(
+                f"Song entry {index + 1} ({section or 'unlabelled'}): {reason}; supplied excerpt saved unchanged.")
             unresolved.append(index)
             if "ambiguous" in reason:
                 ambiguous.append(index)
@@ -390,7 +391,8 @@ def enrich_song_entries(plan, library):
         if len(slide["lines"]) > LONG_SONG_LINES or long_lines:
             risks.append({"slide_index": index, "line_count": len(slide["lines"]),
                           "long_line_indices": long_lines,
-                          "unbreakable_tokens": [word for line in slide["lines"] for word in line.split() if len(word) > 44],
+                          "unbreakable_tokens": [word for line in slide["lines"] for word in line.split()
+                                                 if len(word) > 44],
                           "max_line_length": max((len(line) for line in slide["lines"]), default=0)})
     evaluation = {
         "scope": "Fidelity to imported library files, not independent lyric accuracy",
@@ -410,6 +412,7 @@ def enrich_song_entries(plan, library):
            ("source_fidelity", "completeness", "order_preserved", "repeats_preserved")):
         warnings.append("Deterministic source/repetition checks need review; consult the per-entry evaluation.")
     if risks:
-        warnings.append(f"Readability review: {len(risks)} slide(s) exceed six lines or approximately 44 characters per line; this heuristic is not render/OCR proof and the template theme is unchanged.")
+        warnings.append(f"Readability review: {len(risks)} slide(s) exceed six lines or approximately 44 characters "
+                        "per line; this heuristic is not render/OCR proof and the template theme is unchanged.")
     return {"title": plan.get("title", "Song List"), "slides": slides, "warnings": warnings,
             "evaluation": evaluation, "sources": sources}

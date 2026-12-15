@@ -95,13 +95,12 @@ Run Python checks with python -m unittest discover; WhatsApp checks with npm tes
 import argparse
 import json
 import os
-from pathlib import Path
-import sqlite3
 import re
+import sqlite3
 import sys
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -2,7 +2,6 @@
 
 import re
 
-
 _CHECKS = {
     "source_fidelity": ("wording", "Confirm the wording against the chosen source."),
     "completeness": ("full-song completeness", "Compare with the full source and restore any missing lyrics."),
@@ -15,7 +14,8 @@ def _text(value, limit=180):
     """Keep labels readable without carrying diagnostic identifiers into the PDF."""
     text = " ".join(str(value or "").split())
     text = re.sub(r"[A-Za-z]:[\\/][^\s]+|(?<!\w)/(?:[^\s/]+/)+[^\s]*", "[location omitted]", text)
-    text = re.sub(r"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b|\b[0-9a-fA-F]{32,}\b", "[identifier omitted]", text)
+    text = re.sub(r"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b|\b[0-9a-fA-F]{32,}\b",
+                  "[identifier omitted]", text)
     if "Traceback (most recent call last)" in text:
         return "Diagnostic details omitted"
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
@@ -116,7 +116,8 @@ _LIBRARY_PROBLEMS = {
     "images": (
         "Library lyrics are stored as images",
         "These library slides have no editable lyric text.",
-        "Provide the linked images for conversion to checked text, or provide editable lyric exports; then import the text.",
+        "Provide the linked images for conversion to checked text, or provide editable lyric exports; "
+        "then import the text.",
     ),
     "format": (
         "Unsupported library formats",
@@ -202,7 +203,9 @@ def build_report(content, presentation, published_text_verified=True):
         else:
             song_checks = checks.get(index, [])
             failed = [key for key in _CHECKS if any(check.get(key) is False for check in song_checks)]
-            unavailable = [key for key in _CHECKS if not song_checks or any(check.get(key) is not True and check.get(key) is not False for check in song_checks)]
+            unavailable = [key for key in _CHECKS
+                           if not song_checks
+                           or any(check.get(key) is not True and check.get(key) is not False for check in song_checks)]
             if failed:
                 status = "Source checks need review"
                 detail = "Concerns with " + ", ".join(_CHECKS[key][0] for key in failed) + "."
@@ -215,7 +218,8 @@ def build_report(content, presentation, published_text_verified=True):
                 action = "Compare the full song, order and repeats with the chosen source."
             else:
                 status = "Full source checked"
-                detail = "Imported lyrics, completeness, order and repeats passed. Case and punctuation differences are ignored."
+                detail = ("Imported lyrics, completeness, order and repeats passed. "
+                          "Case and punctuation differences are ignored.")
                 action = "Confirm the intended version and arrangement."
         affected_risks = risks.intersection(numbers)
         if affected_risks:
@@ -227,7 +231,8 @@ def build_report(content, presentation, published_text_verified=True):
         songs.append({"number": index + 1, "label": label, "section": section,
                       "slides": numbers, "status": status, "detail": detail, "action": action})
 
-    matched = sum(song["status"] in {"Full source checked", "Source checks need review", "Source checks unavailable"} for song in songs)
+    matched = sum(song["status"] in {"Full source checked", "Source checks need review", "Source checks unavailable"}
+                  for song in songs)
     verified = sum(song["status"] == "Full source checked" for song in songs)
     unresolved_count = len(songs) - matched
     successes = []
@@ -235,7 +240,9 @@ def build_report(content, presentation, published_text_verified=True):
     if published_text_verified:
         successes.append(f"Saved successfully: {len(slides)} slides match the prepared text.")
     else:
-        problems.append({"heading": "Saved text not verified", "detail": "Saved slides have not been compared with prepared text.", "action": "Compare saved slides with prepared text."})
+        problems.append({"heading": "Saved text not verified",
+                         "detail": "Saved slides have not been compared with prepared text.",
+                         "action": "Compare saved slides with prepared text."})
     if verified:
         successes.append(f"{verified} songs passed library checks for lyrics, completeness, order and repeats.")
     for status, heading in (("Unmatched excerpt", "Supplied excerpts need complete sources"),
@@ -247,39 +254,54 @@ def build_report(content, presentation, published_text_verified=True):
         if affected:
             locations = sorted({number for song in affected for number in song["slides"]})
             problems.append({"heading": heading,
-                             "detail": f"{len(affected)} song{'s' if len(affected) != 1 else ''} affected; " + _where(locations) + ".",
+                             "detail": f"{len(affected)} song{'s' if len(affected) != 1 else ''} affected; "
+                                       + _where(locations) + ".",
                              "action": ("Check each affected song against a complete, readable source."
                                         if status == "Unmatched excerpt" else affected[0]["action"])})
     if risks:
-        problems.append({"heading": "Inspect slide fit", "detail": "Long lines or dense text may be hard to read on " + _where(risks) + ".", "action": "Open those slides at presentation size and adjust layout if needed."})
+        problems.append({"heading": "Inspect slide fit",
+                         "detail": "Long lines or dense text may be hard to read on " + _where(risks) + ".",
+                         "action": "Open those slides at presentation size and adjust layout if needed."})
 
     groups = {}
     for warning in content.get("warnings", []):
         if str(warning).strip():
             group = _warning_group(warning)
             groups[group] = groups.get(group, 0) + 1
-    grouping = evaluation.get("segmentation_complete", content.get("segmentation_complete")) is False or bool(groups.get("grouping"))
+    grouping = (evaluation.get("segmentation_complete", content.get("segmentation_complete")) is False
+                or bool(groups.get("grouping")))
     if grouping:
-        problems.append({"heading": "Review song grouping", "detail": "The original message structure was kept to preserve supplied lyrics; automatic grouping was not confirmed.", "action": "Check song boundaries and sections against the original message."})
+        problems.append({"heading": "Review song grouping",
+                         "detail": "The original message structure was kept to preserve supplied lyrics; "
+                                   "automatic grouping was not confirmed.",
+                         "action": "Check song boundaries and sections against the original message."})
     library_issues = sum(groups.get(group, 0) for group in _LIBRARY_PROBLEMS)
     for group, (heading, detail, action) in _LIBRARY_PROBLEMS.items():
         count = groups.get(group, 0)
         if count:
-            problems.append({"heading": heading, "detail": f"{count} warning{'s' if count != 1 else ''}. " + detail, "action": action})
+            problems.append({"heading": heading, "detail": f"{count} warning{'s' if count != 1 else ''}. " + detail,
+                             "action": action})
     other_count = groups.get("other", 0)
     if groups.get("songs") and not unresolved_count:
         other_count += groups["songs"]
-    if groups.get("checks") and not any(song["status"] in {"Source checks need review", "Source checks unavailable", "Unmatched excerpt", "Version choice needed", "Wording conflict"} for song in songs):
+    if groups.get("checks") and not any(
+            song["status"] in {"Source checks need review", "Source checks unavailable", "Unmatched excerpt",
+                               "Version choice needed", "Wording conflict"}
+            for song in songs):
         other_count += groups["checks"]
     if groups.get("readability") and not risks:
         other_count += groups["readability"]
     if other_count:
-        problems.append({"heading": "Other warnings need review", "detail": f"{other_count} other warnings were grouped here; technical details are omitted.", "action": "Ask the maintainer to review the processing log and resolve remaining issues."})
+        problems.append({"heading": "Other warnings need review",
+                         "detail": f"{other_count} other warnings were grouped here; technical details are omitted.",
+                         "action": "Ask the maintainer to review the processing log and resolve remaining issues."})
     if not songs:
-        problems.append({"heading": "Song checks unavailable", "detail": "No song-level records were available.", "action": "Review every slide and rerun with complete song records."})
+        problems.append({"heading": "Song checks unavailable", "detail": "No song-level records were available.",
+                         "action": "Review every slide and rerun with complete song records."})
     limitations = [
         "Human final review is required: confirm lyrics, full songs, versions and arrangement.",
-        "Library checks are not independent proof of correct or complete lyrics. Saved-text checks only compare prepared and saved text.",
+        "Library checks are not independent proof of correct or complete lyrics. "
+        "Saved-text checks only compare prepared and saved text.",
         "Visual fit and legibility are not verified.",
     ]
     if unresolved_count or not songs:
@@ -291,8 +313,10 @@ def build_report(content, presentation, published_text_verified=True):
     else:
         overview += f"{verified} of {len(songs)} songs passed full library checks; {unresolved_count} unresolved. "
     if library_issues:
-        overview += f"{library_issues} library warnings are grouped below; they do not mean {library_issues} wrong songs."
-    verdict = ("Saved successfully; review required" if published_text_verified else "Saved-text verification unavailable; review required")
+        overview += (f"{library_issues} library warnings are grouped below; "
+                     f"they do not mean {library_issues} wrong songs.")
+    verdict = ("Saved successfully; review required" if published_text_verified
+               else "Saved-text verification unavailable; review required")
     if published_text_verified and not problems:
         verdict = "Saved successfully; library checks passed; human final review required"
     return {"title": _text(content.get("title") or "Song presentation review"),

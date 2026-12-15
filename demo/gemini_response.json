@@ -1,0 +1,10 @@
+{
+  "_note": "Example of the JSON shape Gemini returns for sample_message.txt, used so the demo runs offline. Song 3 is deliberately split in two, as Gemini sometimes does, to show the merge step.",
+  "title": "Sunday 20 December Song List",
+  "songs": [
+    {"section": "", "lines": ["1. Amazing grace how sweet the sound"]},
+    {"section": "", "lines": ["2. Holy, holy, holy! Lord God Almighty!"]},
+    {"section": "3. Come thou fount of every blessing", "lines": ["3. Come thou fount of every blessing", "Tune my heart to sing thy grace"]},
+    {"section": "3. Come thou fount of every blessing", "lines": ["Streams of mercy never ceasing", "Call for songs of loudest praise"]}
+  ]
+}

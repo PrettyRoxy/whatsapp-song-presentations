@@ -2,7 +2,6 @@
 
 import re
 
-
 SONG_PROMPT = """
 Extract a song set from the supplied WhatsApp message as JSON.
 Do not complete songs, use memory, correct spelling, or add lyrics. A separate

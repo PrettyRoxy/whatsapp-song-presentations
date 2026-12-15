@@ -2,7 +2,10 @@ import copy
 import unittest
 
 from presentation_creation.google_slides import (
-    FOLDER_MIME, SLIDES_MIME, GoogleSlidesPublisher, fit_font_size,
+    FOLDER_MIME,
+    SLIDES_MIME,
+    GoogleSlidesPublisher,
+    fit_font_size,
 )
 
 
@@ -195,7 +198,8 @@ class GoogleSlidesTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.setUp()
                 if mode == "pptx":
-                    self.state.metadata["template"]["mimeType"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    self.state.metadata["template"]["mimeType"] = (
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation")
                 elif mode == "readonly":
                     self.state.metadata["template"]["capabilities"]["canEdit"] = False
                 elif mode == "trashed":
@@ -283,7 +287,7 @@ class GoogleSlidesTests(unittest.TestCase):
 
     def test_long_song_shrinks_only_its_own_lyrics_shape(self):
         self.lyrics_box(300 * 12700, font_pt=32)
-        self.content["slides"][0]["lines"] = ["Line %d" % i for i in range(20)]
+        self.content["slides"][0]["lines"] = [f"Line {i}" for i in range(20)]
         result = self.publish()
         pages = self.state.decks[result["id"]]["slides"]
         lyric_ids = [page["pageElements"][0]["elementGroup"]["children"][0]["elementGroup"][
@@ -296,7 +300,7 @@ class GoogleSlidesTests(unittest.TestCase):
 
     def test_box_height_uses_points_scale_and_default_font(self):
         self.lyrics_box(150, unit="PT", scale_y=2)
-        self.content["slides"][0]["lines"] = ["Line %d" % i for i in range(10)]
+        self.content["slides"][0]["lines"] = [f"Line {i}" for i in range(10)]
         self.content.update({"warnings": [], "evaluation": {}, "sources": []})
         result = self.publish()
         # 300pt box, default 28pt base: 300 * 0.9 / 12 = 22.5.
@@ -312,7 +316,7 @@ class GoogleSlidesTests(unittest.TestCase):
 
     def test_font_update_failure_still_cleans_up(self):
         self.lyrics_box(100 * 12700)
-        self.content["slides"][0]["lines"] = ["Line %d" % i for i in range(20)]
+        self.content["slides"][0]["lines"] = [f"Line {i}" for i in range(20)]
         original = self.state.batchUpdate
         calls = []
 

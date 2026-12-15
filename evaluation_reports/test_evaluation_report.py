@@ -6,7 +6,6 @@ from evaluation_reports.evaluation_report import build_report, report_notes
 from song_processing.song_enrichment import enrich_song_entries
 from song_processing.song_plan import check_plan_coverage
 
-
 SOURCE = {
     "id": "private-source-id", "name": "Lantern River.pro", "title": "Lantern River",
     "modified_time": "2026-11-01T00:00:00Z",
@@ -34,7 +33,8 @@ class EvaluationReportTests(unittest.TestCase):
     def test_seven_unresolved_entries_map_to_eleven_slides_without_warning_flood(self):
         entry_for_slide = [0, 0, 1, 1, 2, 3, 3, 4, 5, 5, 6]
         warnings = [
-            f"Excluded hidden-{i}.pro (private-{i}): Image-based audience slide has no editable lyrics; provide the referenced media or a text lyric export: C:\\private\\image-{i}.png."
+            f"Excluded hidden-{i}.pro (private-{i}): Image-based audience slide has no editable lyrics; "
+            f"provide the referenced media or a text lyric export: C:\\private\\image-{i}.png."
             for i in range(250)
         ] + [f"Excluded other-{i}.pdf (secret-{i}): unsupported song-library format." for i in range(4)]
         content = {
@@ -79,7 +79,8 @@ class EvaluationReportTests(unittest.TestCase):
         self.assertEqual([song["section"] for song in report["songs"]],
                          ["Praise", "Praise", "Praise", "Praise", "Worship"])
         self.assertEqual([song["label"] for song in report["songs"]],
-                         ["Lantern River", "Lantern River", "Unidentified supplied opening", "Lantern River", "Lantern River"])
+                         ["Lantern River", "Lantern River", "Unidentified supplied opening",
+                          "Lantern River", "Lantern River"])
         self.assertEqual(report["counts"]["matched"], 4)
         self.assertEqual(report["counts"]["unresolved"], 1)
 
@@ -205,7 +206,8 @@ class EvaluationReportTests(unittest.TestCase):
             "Drive reported an incomplete search for song folder private-folder; library may be incomplete.",
             "Excluded broken.pro (private-structure): Arrangement refers to missing cue group.",
         ]
-        report = build_report(prepared(("Praise", ["Unknown supplied excerpt"]), songs=[], warnings=warnings), PRESENTATION)
+        report = build_report(prepared(("Praise", ["Unknown supplied excerpt"]), songs=[], warnings=warnings),
+                              PRESENTATION)
         self.assertEqual(report["counts"]["library_issues"], 4)
         self.assertEqual(len(report["problems"]), 5)
         self.assertIn("read access", problem_text(report))

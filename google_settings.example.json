@@ -1,5 +1,6 @@
 {
   "template_id": "GOOGLE_SLIDES_TEMPLATE_ID_FROM_/presentation/d/ID/edit",
   "folder_id": "OUTPUT_DRIVE_FOLDER_ID_FROM_/folders/ID",
-  "library_folder_id": "PROPRESENTER_LIBRARY_DRIVE_FOLDER_ID"
+  "library_folder_id": "PROPRESENTER_LIBRARY_DRIVE_FOLDER_ID",
+  "online_lyrics": true
 }

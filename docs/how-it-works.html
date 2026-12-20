@@ -149,11 +149,16 @@ Joyful and triumphant
  <div class="wrap">
   <h2>When only part of a song is posted</h2>
   <p>Your song library is the folder of PowerPoint and ProPresenter files in your Google Drive. The system reads the typed words in them. Slides saved as pictures can't be read.</p>
-  <div class="split" style="margin-top:16px">
+  <div class="split" style="margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
    <div class="card">
     <span class="tag ok">Found in the library</span>
     <h3 style="margin-top:12px">The full song is filled in</h3>
     <p>If a distinctive line you posted, or the song's exact title, points to exactly one song in the library, the slide gets that song's full stored words, every verse in order. Notes such as "(3x)" are kept.</p>
+   </div>
+   <div class="card">
+    <span class="tag ok">Not in the library, found online</span>
+    <h3 style="margin-top:12px">The full song is filled in and flagged</h3>
+    <p>The AI names the song, and the full words come from LRCLIB, a free online lyrics database. They're used only if the lines you posted appear in them word for word. The report marks the song "Found online": check it, because the online version can differ from how your choir sings it.</p>
    </div>
    <div class="card">
     <span class="tag no">Not found, or not sure</span>
@@ -161,8 +166,9 @@ Joyful and triumphant
     <p>Nothing is ever made up, not by the system and not by the AI. The slide shows what was posted, and the report names the song and says why it wasn't filled in.</p>
    </div>
   </div>
+  <p style="margin-top:20px"><b>The system learns from your fixes.</b> If you type the full words into a flagged slide in Drive (or correct a song found online), the next time a list comes in the system reads that slide and remembers the song, so it is filled in automatically from then on.</p>
   <div class="rows" style="margin-top:22px">
-   <div class="row"><b>No reliable match</b><span>The song isn't in the library. Add a typed copy of it, or post the full words.</span></div>
+   <div class="row"><b>No reliable match</b><span>The song isn't in the library or online. Type the full words into the slide once and it is learned, or add a typed copy to the library.</span></div>
    <div class="row"><b>Too short or common</b><span>A line like "You are good" fits too many songs, so it isn't expanded.</span></div>
    <div class="row"><b>Two versions</b><span>The library has two different songs that start the same way. Post the title or a more distinctive line.</span></div>
    <div class="row"><b>Wording differs</b><span>What was posted doesn't match the stored song, so it's left for a person to decide.</span></div>
@@ -180,6 +186,7 @@ Joyful and triumphant
   <div class="card">
    <h3>What the report can flag</h3>
    <p class="yes">Songs filled in from the library, and which file they came from</p>
+   <p class="yes">Songs filled in from lyrics found online, to be checked</p>
    <p class="yes">Songs kept as posted, and why</p>
    <p class="yes">Slides that may be hard to read (very long songs or lines)</p>
    <p class="yes">Song boundaries the system had to guess</p>
@@ -224,7 +231,7 @@ Joyful and triumphant
   <div class="sheet">
    <div><b>To make slides</b>Post in the group with "Song List" in the first line, and number the songs.</div>
    <div><b>To change a list</b>Post again with the same first line. You get a new version; the old one stays.</div>
-   <div><b>To get full lyrics</b>Keep each song as a typed file in the library folder, and post a distinctive line or its exact title.</div>
+   <div><b>To get full lyrics</b>Keep each song as a typed file in the library folder, and post a distinctive line or its exact title. For a new song, post its title; if it's found online, check it, and if not, type the words into the slide once.</div>
    <div><b>Where to find it</b>In your Drive output folder, inside the service's folder, e.g. "12-20-2026 Sunday Service". The date comes from the list's first line; with no date there, it's the coming Sunday.</div>
    <div><b>Before using a deck</b>Read the report and flip through every slide.</div>
   </div>
@@ -249,7 +256,7 @@ const S=[
 {i:'door',n:'Notice',t:'The system notices it',d:'It only reacts to the chosen group, and only if the message says "Song List" or "Praise and Worship". Anything else is ignored. The message joins a queue so nothing gets lost.',p:'<div><span class="tag ok">"Song List" found</span></div><div><span class="tag no">"See you at rehearsal": ignored</span></div>'},
 {i:'read',n:'Read',t:'An assistant sorts the songs',d:'Google\'s Gemini reads the message and marks where each song starts and ends. It may only organise the words you sent; it is not allowed to add any.',p:songs.map((s,k)=>'<div class="bubble">Song '+(k+1)+': '+s[0]+'</div>').join('')},
 {i:'check',n:'Check',t:'Every word is checked',d:'Each line is compared with your original message. Anything not in your message is thrown out. If a song came back split into pieces, the pieces are joined again.',p:'<div><span class="tag ok">All lines found in the message</span></div><div><span class="tag ok">3 songs, 3 slides</span></div>'},
-{i:'lib',n:'Library',t:'Short songs are filled in',d:'If a song was only partly posted, it looks it up in your song library in Drive. If it finds exactly one match, it uses the full stored words. If not, it keeps what you posted and notes it.',p:'<div class="bubble">"Feliz Navidad" → full song found in the library</div>'},
+{i:'lib',n:'Library',t:'Short songs are filled in',d:'If a song was only partly posted, it looks it up in your song library in Drive, including songs you corrected before. If it finds exactly one match, it uses the full stored words. If the song is not in the library, it looks for the words online and uses them only if your posted lines are in them. If nothing fits, it keeps what you posted and notes it.',p:'<div class="bubble">"Feliz Navidad" → full song found in the library</div>'},
 {i:'slide',n:'Slides',t:'The slides are made',d:'It copies your slide design, puts each song on its own slide, shrinks the text if a song is long, then reads the saved slides back to make sure the words were saved correctly.',p:'<div class="mini">'+deck+'</div>'},
 {i:'doc',n:'Report',t:'A report is saved beside it',d:'A short PDF lands next to the slides in Drive, saying what worked and what a person should check, with slide numbers.',p:'<div class="bubble">Report: 3 songs. 1 filled in from the library. Please check slide 3.</div>'}];
 let at=0;

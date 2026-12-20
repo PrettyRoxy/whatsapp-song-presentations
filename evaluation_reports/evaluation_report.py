@@ -105,6 +105,10 @@ def _warning_group(warning):
         return "grouping"
     if "supplied excerpt saved unchanged" in text or "supplied excerpt retained" in text:
         return "songs"
+    if "full lyrics found online" in text:
+        return "online"
+    if "online lyrics lookup failed" in text:
+        return "online_failed"
     if "deterministic source/repetition checks" in text:
         return "checks"
     if text.startswith("readability review:"):
@@ -198,8 +202,15 @@ def build_report(content, presentation, published_text_verified=True):
             action = "Confirm the wording with the song leader and chosen source."
         elif not is_matched:
             status = "Unmatched excerpt"
-            detail = "Supplied words copied; no full-song match."
-            action = "Check this excerpt against a complete, readable source."
+            detail = "Supplied words copied; no full-song match in the library or online."
+            action = ("Type the full lyrics into this slide; the corrected song is learned and "
+                      "filled in automatically next time.")
+        elif entry.get("origin") == "online" or source.get("origin") == "online":
+            status = "Found online"
+            detail = ("Full lyrics taken from the online lyrics database (lrclib.net: "
+                      + _text(source.get("name") or label) + "); the posted lines were found in them.")
+            action = ("Check every line against how your choir sings it; any corrections you make "
+                      "on this slide are learned for next time.")
         else:
             song_checks = checks.get(index, [])
             failed = [key for key in _CHECKS if any(check.get(key) is False for check in song_checks)]
@@ -220,6 +231,8 @@ def build_report(content, presentation, published_text_verified=True):
                 status = "Full source checked"
                 detail = ("Imported lyrics, completeness, order and repeats passed. "
                           "Case and punctuation differences are ignored.")
+                if source.get("origin") == "learned":
+                    detail += " Lyrics come from a slide corrected in an earlier presentation."
                 action = "Confirm the intended version and arrangement."
         affected_risks = risks.intersection(numbers)
         if affected_risks:
@@ -231,9 +244,10 @@ def build_report(content, presentation, published_text_verified=True):
         songs.append({"number": index + 1, "label": label, "section": section,
                       "slides": numbers, "status": status, "detail": detail, "action": action})
 
-    matched = sum(song["status"] in {"Full source checked", "Source checks need review", "Source checks unavailable"}
-                  for song in songs)
+    matched = sum(song["status"] in {"Full source checked", "Source checks need review", "Source checks unavailable",
+                                     "Found online"} for song in songs)
     verified = sum(song["status"] == "Full source checked" for song in songs)
+    online = sum(song["status"] == "Found online" for song in songs)
     unresolved_count = len(songs) - matched
     successes = []
     problems = []
@@ -246,6 +260,7 @@ def build_report(content, presentation, published_text_verified=True):
     if verified:
         successes.append(f"{verified} songs passed library checks for lyrics, completeness, order and repeats.")
     for status, heading in (("Unmatched excerpt", "Supplied excerpts need complete sources"),
+                            ("Found online", "Lyrics found online need checking"),
                             ("Version choice needed", "Choose the intended song versions"),
                             ("Wording conflict", "Confirm conflicting wording"),
                             ("Source checks need review", "Review failed source checks"),
@@ -256,8 +271,9 @@ def build_report(content, presentation, published_text_verified=True):
             problems.append({"heading": heading,
                              "detail": f"{len(affected)} song{'s' if len(affected) != 1 else ''} affected; "
                                        + _where(locations) + ".",
-                             "action": ("Check each affected song against a complete, readable source."
-                                        if status == "Unmatched excerpt" else affected[0]["action"])})
+                             "action": ("Type the full lyrics into each affected slide; corrected songs are "
+                                        "learned for next time." if status == "Unmatched excerpt"
+                                        else affected[0]["action"])})
     if risks:
         problems.append({"heading": "Inspect slide fit",
                          "detail": "Long lines or dense text may be hard to read on " + _where(risks) + ".",
@@ -275,6 +291,12 @@ def build_report(content, presentation, published_text_verified=True):
                          "detail": "The original message structure was kept to preserve supplied lyrics; "
                                    "automatic grouping was not confirmed.",
                          "action": "Check song boundaries and sections against the original message."})
+    if groups.get("online_failed"):
+        problems.append({"heading": "Online lyrics search unavailable",
+                         "detail": "The online lyrics database could not be reached, so unmatched songs were "
+                                   "not searched online.",
+                         "action": "Type the full lyrics into the affected slides; corrected songs are learned "
+                                   "for next time."})
     library_issues = sum(groups.get(group, 0) for group in _LIBRARY_PROBLEMS)
     for group, (heading, detail, action) in _LIBRARY_PROBLEMS.items():
         count = groups.get(group, 0)
@@ -286,7 +308,7 @@ def build_report(content, presentation, published_text_verified=True):
         other_count += groups["songs"]
     if groups.get("checks") and not any(
             song["status"] in {"Source checks need review", "Source checks unavailable", "Unmatched excerpt",
-                               "Version choice needed", "Wording conflict"}
+                               "Version choice needed", "Wording conflict", "Found online"}
             for song in songs):
         other_count += groups["checks"]
     if groups.get("readability") and not risks:
@@ -306,12 +328,17 @@ def build_report(content, presentation, published_text_verified=True):
     ]
     if unresolved_count or not songs:
         limitations.append("For unresolved songs, full lyrics, lyric order and repeats are unverified.")
+    if online:
+        limitations.append("Lyrics found online come from a public database, not your library; "
+                           "they can differ from how your church sings the song.")
     overview = f"{len(slides)} slides saved. "
     if verified == 0:
         overview += (f"None of the {len(songs)} full songs were verified; supplied words were copied. "
                      if matched == 0 and songs else "No full songs were verified. ")
     else:
         overview += f"{verified} of {len(songs)} songs passed full library checks; {unresolved_count} unresolved. "
+    if online:
+        overview += f"{online} song{'s were' if online != 1 else ' was'} completed from lyrics found online. "
     if library_issues:
         overview += (f"{library_issues} library warnings are grouped below; "
                      f"they do not mean {library_issues} wrong songs.")
@@ -321,7 +348,7 @@ def build_report(content, presentation, published_text_verified=True):
         verdict = "Saved successfully; library checks passed; human final review required"
     return {"title": _text(content.get("title") or "Song presentation review"),
             "needs_review": True, "verdict": verdict, "overview": overview,
-            "counts": {"slides": len(slides), "songs": len(songs), "matched": matched,
+            "counts": {"slides": len(slides), "songs": len(songs), "matched": matched, "online": online,
                        "unresolved": unresolved_count, "library_issues": library_issues},
             "successes": successes, "problems": problems, "songs": songs,
             "limitations": limitations,

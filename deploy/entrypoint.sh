@@ -20,6 +20,7 @@ export GOOGLE_TOKEN_FILE="$DATA/token.json"
 export GOOGLE_SETTINGS_FILE="$DATA/google_settings.json"
 export SONG_HISTORY_DB="$DATA/presentation_history.sqlite3"
 export SONG_LIBRARY_CACHE="$DATA/song_library_cache.json"
+export SONG_LEARNED_SONGS="$DATA/learned_songs.json"
 export SONG_PYTHON="$(command -v python)"
 export WHATSAPP_HEADLESS_PAIR=1
 

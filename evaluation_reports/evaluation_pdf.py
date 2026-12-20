@@ -149,8 +149,8 @@ def render_report_pdf(report):
     paragraph(report["overview"])
     counts = report["counts"]
     paragraph("  •  ".join(f"{counts[key]} {label}" for key, label in (
-        ("slides", "slides"), ("songs", "songs"), ("matched", "matched"),
-        ("unresolved", "unresolved"))), "small")
+        ("slides", "slides"), ("songs", "songs"), ("matched", "matched"), ("online", "found online"),
+        ("unresolved", "unresolved")) if key in counts), "small")
     presentation_url = report["presentation_url"]
     if presentation_url:
         # The label stays short even when the target URL is many thousands of characters.

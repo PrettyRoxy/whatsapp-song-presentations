@@ -102,6 +102,16 @@ class PresentationHistory:
     def lookup(self, set_name):
         return next(self._records(set_name), None)
 
+    def latest_records(self, limit=50):
+        """Latest revision of each of the most recently saved song sets."""
+        rows = self._connection.execute(
+            """SELECT * FROM presentation_history AS p
+               WHERE version = (SELECT MAX(version) FROM presentation_history WHERE set_key = p.set_key)
+               ORDER BY rowid DESC LIMIT ?""",
+            (limit,),
+        )
+        return [self._record(row) for row in rows]
+
     def find_source(self, set_name, message):
         source = _source(message)
         for record in self._records(set_name):

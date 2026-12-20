@@ -14,12 +14,27 @@ dated Drive folder.
 
 No Google, WhatsApp or Gemini account needed. The demo runs the real pipeline on
 public-domain hymns, with a recorded Gemini reply standing in for the API call.
+It requires Python 3.13 and an internet connection to install dependencies.
+
+macOS / Linux:
 
 ```bash
-python -m venv .venv
-.venv/bin/pip install -r requirements.txt        # Windows: .\.venv\Scripts\pip ...
-.venv/bin/python -m demo                         # add --live to call Gemini (needs GEMINI_API_KEY)
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m demo
 ```
+
+Windows PowerShell:
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m demo
+```
+
+Open `demo_output/slides.html` in a browser to see the preview. To use Gemini
+instead of the recorded reply, set `GEMINI_API_KEY` and add `--live` to the
+demo command.
 
 It writes to `demo_output/`:
 
@@ -57,8 +72,9 @@ flowchart TD
     G -- no --> G2[Fall back to splitting on song numbers and headings]
     G -- yes --> M
     G2 --> M[Rejoin songs that came back in pieces]
-    M --> H[Expand partial songs from the PowerPoint / ProPresenter library<br/>only on a single reliable match]
-    H --> I[Copy the Slides template: one slide per song,<br/>font size fitted to the text box]
+    M --> H[Expand partial songs from the PowerPoint / ProPresenter library<br/>and songs learned from corrected decks, only on a single reliable match]
+    H --> H2[Not in the library: look up full lyrics on lrclib.net,<br/>used only if they contain the posted lines]
+    H2 --> I[Copy the Slides template: one slide per song,<br/>font size fitted to the text box]
     I --> J[Save to Drive folder 'MM-DD-YYYY Sunday Service']
     J --> K[Read saved slides back, upload PDF evaluation report]
     K --> L[Record revision history]
@@ -75,22 +91,36 @@ flowchart TD
    neighbouring pieces matching the same library song) are rejoined. Pieces
    under generic headings like "Praise" are left apart.
 4. **Library expansion.** A partial song is filled in from the Drive library
-   only when a distinctive line or exact title points to exactly one song.
-   Otherwise the posted words are kept and the report says why.
-5. **Rendering.** Each song goes on exactly one slide. The Slides API cannot
+   (plus songs learned from corrected decks, see 5) only when a distinctive line
+   or exact title points to exactly one song.
+5. **Songs not in the library.** Gemini names the song (title and artist) from
+   the posted lines, and the full lyrics are fetched from the free
+   [LRCLIB](https://lrclib.net) database. They are used only when the posted
+   lines appear in them word for word (or the posted title names the track),
+   and the report flags them as "Found online". If nothing verifies, the posted
+   words are kept and flagged. Whenever someone types the full lyrics into a
+   flagged slide in Drive, the next run reads that slide back and saves it as a
+   learned song, so the song is filled in automatically from then on.
+6. **Rendering.** Each song goes on exactly one slide. The Slides API cannot
    shrink text on overflow, so the font size is computed from the line count and
    the template box height (minimum 12 pt; songs over 24 lines are flagged).
-6. **Publishing.** The deck and report go into a dated folder, using the date in
+7. **Publishing.** The deck and report go into a dated folder, using the date in
    the message heading or, failing that, the coming Sunday.
 
 ## Engineering decisions and trade-offs
 
 **Correctness guarantees over convenience**
 
-- *No invented lyrics.* The model only organises supplied text. Any line not
-  found in the source message (or a matched library file) is rejected. This
-  costs some recall – a short or common first line is never expanded – but a
-  wrong lyric on screen is worse than a short one.
+- *No invented lyrics.* The model only organises supplied text and, for songs
+  missing from the library, names the song; it never writes lyrics. Any line not
+  found in the source message, a matched library file, or an online lyric
+  record that contains the posted lines is rejected. This costs some recall – a
+  short or common first line is never expanded – but a wrong lyric on screen is
+  worse than a short one.
+- *The library grows from human corrections.* Online lyrics can differ from
+  how a church sings a song, so they are flagged, not trusted. A slide a person
+  corrected becomes a library song only if it still contains the posted lines,
+  so a slide replaced with a different song is not learned.
 - *Read-back verification.* After publishing, the saved slides are read back
   from the Slides API and compared with what was intended, so the report
   reflects what is actually in Drive, not what the code tried to write.
@@ -132,7 +162,7 @@ never a message to the group. Results are delivered through Drive instead.
 |---|---|
 | `whatsapp_group/` | Linked-device pairing, group selection, receive-only intake |
 | `background_processing/` | Durable SQLite queue, worker, Windows scheduled tasks |
-| `song_processing/` | Song segmentation checks, split-song merging, `.pptx`/`.pro` library import, matching and expansion |
+| `song_processing/` | Song segmentation checks, split-song merging, `.pptx`/`.pro` library import, matching and expansion, online lyrics lookup, learning from corrected decks |
 | `presentation_creation/` | Main pipeline, Google Slides publishing and font fitting, service date, revision history |
 | `evaluation_reports/` | Plain-language findings and PDF rendering |
 | `demo/` | Offline demo with sample message, sample library and recorded Gemini reply |
@@ -142,7 +172,7 @@ never a message to the group. Results are delivered through Drive instead.
 ## Testing and CI
 
 ```bash
-python -m unittest discover     # ~125 Python tests
+python -m unittest discover     # ~140 Python tests
 npm test                        # 12 Node tests for the listener
 ruff check .
 ```
@@ -179,7 +209,8 @@ npm ci
 2. Convert your slide design to Google Slides. In a copy, put `{{LYRICS}}` in
    the lyric text box of exactly one slide (optional: `{{SECTION}}`, `{{TITLE}}`).
 3. Copy `google_settings.example.json` to `google_settings.json` and fill in the
-   template, output folder and library folder IDs.
+   template, output folder and library folder IDs. `"online_lyrics": false`
+   turns off the online lyrics lookup.
 4. First publish (opens Google sign-in once and creates `token.json`):
    `.\.venv\Scripts\python.exe -m presentation_creation.pipeline --message-file .\message.txt --publish`
 5. WhatsApp intake (optional): run `whatsapp_group.whatsapp_runner` with `pair`,
@@ -212,13 +243,18 @@ have produced output; check Drive before running
 - Follow-up messages are only picked up if they contain a trigger phrase.
 - Checks confirm source coverage and saved text, not lyric correctness or visual
   fit. Review every presentation before use.
-- Message text is sent to Gemini; presentations and reports are stored in your
-  Google Drive.
+- Online lyrics come from LRCLIB, a community database that is strongest on
+  recorded songs; hymns, choruses and local songs may be missing, and found
+  lyrics may differ from your church's version. Learning only happens for decks
+  whose slide order is unchanged and only after someone edits the flagged slide.
+- Message text is sent to Gemini; for unmatched songs, the first posted line and
+  the song name Gemini suggests are sent to lrclib.net; presentations and
+  reports are stored in your Google Drive.
 
 ## Private files – never commit or share
 
 `credentials.json`, `token.json`, `google_settings.json`, `.env`,
-`presentation_history.sqlite3`, `song_library_cache.json`, `runtime/` (queue,
+`presentation_history.sqlite3`, `song_library_cache.json`, `learned_songs.json`, `runtime/` (queue,
 logs and the WhatsApp linked session) and `data/` (the cloud state volume). All
 are excluded by `.gitignore`.
 

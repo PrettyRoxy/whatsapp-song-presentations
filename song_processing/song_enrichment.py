@@ -109,7 +109,7 @@ def _entry_parts(lines, record):
         body, note = _repeat_parts(line)
         words = _tokens(body)
         if (index == 0 and tuple(words) in _titles(record)
-                and _title_distinctive(words)):
+                and (record.get("title_verified") or _title_distinctive(words))):
             title = True
             # A title can itself be the actual first lyric; keep that lyric.
             opening = _lyric_tokens(record["slides"][0])
@@ -180,9 +180,23 @@ def _match(lines, groups, previous):
 
 
 def _source(record, basis):
-    return {"id": record["id"], "name": record.get("name", ""),
-            "title": record.get("title", ""),
-            "modified_time": record.get("modified_time", ""), "match_basis": basis}
+    source = {"id": record["id"], "name": record.get("name", ""),
+              "title": record.get("title", ""),
+              "modified_time": record.get("modified_time", ""), "match_basis": basis}
+    for key in ("origin", "url"):
+        if record.get(key):
+            source[key] = record[key]
+    return source
+
+
+def _online_match(lines, candidates):
+    """First online candidate the posted lines verify; same rules as the library."""
+    for record in candidates:
+        groups, _ = _prepare({"songs": [record]}, [])
+        match, _ = _match(lines, groups, None)
+        if match is not None:
+            return match
+    return None
 
 
 def _new_expansion(match, section):
@@ -302,19 +316,24 @@ def _render_expansion(expansion, line_limit):
     return [{"section": expansion["section"], "lines": lines, "source": source}]
 
 
-def enrich_song_entries(plan, library):
+def enrich_song_entries(plan, library, online=None):
     """Expand reliable matches, otherwise save the exact supplied excerpt and warn.
 
+    ``online`` optionally maps an entry index to online candidate records
+    (song_processing.online_lyrics). They are tried only for entries with no
+    library match, ambiguity or conflict, under the same verification rules.
     Inputs are never mutated. Returned provenance and evaluation contain only
     JSON-compatible deterministic data. Readability is a heuristic review aid;
     no font size, theme, arrangement, or lyrics are invented here.
     """
+    online = online or {}
     warnings = list(library.get("warnings", []))
     groups, line_limit = _prepare(library, warnings)
     blocks = []
     unresolved = []
     ambiguous = []
     conflicts = []
+    online_entries = []
     entries = []
     previous = None
     for index, entry in enumerate(plan.get("songs", [])):
@@ -322,6 +341,10 @@ def enrich_song_entries(plan, library):
         section = entry.get("section", "")
         adjacent = previous if previous and previous["section"] == section else None
         match, reason = _match(lines, groups, adjacent)
+        origin = "library"
+        if match is None and "ambiguous" not in reason and "conflict" not in reason and online.get(index):
+            match = _online_match(lines, online[index])
+            origin = "online"
         if match is None:
             blocks.append({"section": section, "lines": lines, "entry_index": index})
             warnings.append(
@@ -331,9 +354,14 @@ def enrich_song_entries(plan, library):
                 ambiguous.append(index)
             if "conflict" in reason:
                 conflicts.append(index)
-            entries.append({"entry_index": index, "status": "unresolved", "reason": reason})
+            entries.append({"entry_index": index, "status": "unresolved", "reason": reason,
+                            "supplied_lines": lines})
             previous = None
             continue
+        if origin == "online":
+            online_entries.append(index)
+            warnings.append(f"Song entry {index + 1} ({section or 'unlabelled'}): full lyrics found online "
+                            f"({match['record']['name']}, lrclib.net); check before projecting.")
         if adjacent and adjacent["group"]["identity"] == match["group"]["identity"]:
             expansion = adjacent
         else:
@@ -341,8 +369,11 @@ def enrich_song_entries(plan, library):
             blocks.append(expansion)
         _apply_excerpt(expansion, match, index)
         previous = expansion
-        entries.append({"entry_index": index, "status": "matched", "source_id": match["record"]["id"],
-                        "match_basis": match["basis"]})
+        entry = {"entry_index": index, "status": "matched", "source_id": match["record"]["id"],
+                 "match_basis": match["basis"], "origin": origin}
+        if origin == "online":
+            entry["supplied_lines"] = lines
+        entries.append(entry)
 
     slides = []
     sources = []
@@ -397,8 +428,9 @@ def enrich_song_entries(plan, library):
     evaluation = {
         "scope": "Fidelity to imported library files, not independent lyric accuracy",
         "matched_count": len(entries) - len(unresolved), "unmatched_count": len(unresolved) - len(ambiguous),
-        "ambiguous_count": len(ambiguous), "conflict_count": len(conflicts),
+        "ambiguous_count": len(ambiguous), "conflict_count": len(conflicts), "online_count": len(online_entries),
         "unresolved_entries": unresolved, "ambiguous_entries": ambiguous, "conflicting_entries": conflicts,
+        "online_entries": online_entries,
         "entries": entries, "checks": checks, "readability_risks": risks,
         "source_fidelity": all(check["source_fidelity"] for check in checks),
         "completeness": not unresolved and all(check["completeness"] for check in checks),
@@ -407,7 +439,7 @@ def enrich_song_entries(plan, library):
     }
     evaluation["complete"] = not unresolved and all(
         evaluation[key] for key in ("source_fidelity", "completeness", "order_preserved", "repeats_preserved"))
-    evaluation["needs_review"] = not evaluation["complete"] or bool(risks)
+    evaluation["needs_review"] = not evaluation["complete"] or bool(risks) or bool(online_entries)
     if any(not evaluation[key] for key in
            ("source_fidelity", "completeness", "order_preserved", "repeats_preserved")):
         warnings.append("Deterministic source/repetition checks need review; consult the per-entry evaluation.")

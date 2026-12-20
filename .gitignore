@@ -7,6 +7,7 @@ google_settings.json
 *.tmp
 presentation_history.sqlite3*
 song_library_cache.json*
+learned_songs.json*
 runtime/
 node_modules/
 *.pyc

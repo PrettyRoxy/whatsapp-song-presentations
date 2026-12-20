@@ -47,12 +47,12 @@ class EvaluationReportTests(unittest.TestCase):
                            "source_fidelity": True, "order_preserved": True, "repeats_preserved": True},
         }
         report = build_report(content, PRESENTATION)
-        self.assertEqual(report["counts"], {"slides": 11, "songs": 7, "matched": 0,
+        self.assertEqual(report["counts"], {"slides": 11, "songs": 7, "matched": 0, "online": 0,
                                             "unresolved": 7, "library_issues": 254})
         self.assertEqual([song["slides"] for song in report["songs"]],
                          [[1, 2], [3, 4], [5], [6, 7], [8], [9, 10], [11]])
         self.assertTrue(all(song["status"] == "Unmatched excerpt" for song in report["songs"]))
-        self.assertTrue(all("source" in song["action"] for song in report["songs"]))
+        self.assertTrue(all("full lyrics" in song["action"] for song in report["songs"]))
         self.assertEqual(len(report["problems"]), 3)
         serialized = json.dumps(report)
         for diagnostic in ("private-", "hidden-", "C:\\private", "secret-", "image-249"):

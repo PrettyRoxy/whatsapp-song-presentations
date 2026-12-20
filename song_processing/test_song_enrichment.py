@@ -272,5 +272,47 @@ class SongEnrichmentTests(unittest.TestCase):
         self.assertEqual(long_song["evaluation"]["readability_risks"][0]["line_count"], 30)
 
 
+class OnlineCandidateTests(unittest.TestCase):
+    def online(self, identifier, title, slides, title_verified=False):
+        return {"id": f"online:lrclib:{identifier}", "name": f"{title} – Artist", "title": title,
+                "title_verified": title_verified, "slides": slides, "origin": "online",
+                "url": f"https://lrclib.net/api/get/{identifier}"}
+
+    def test_online_lyrics_used_only_when_they_contain_the_posted_lines(self):
+        wrong = self.online(1, "Harbor Song", [["Silver lanterns guide our steps tonight", "Other words"]])
+        right = self.online(2, "Lantern Hymn", [["Silver lanterns guide our footsteps", "Through the cedar valley"],
+                                                ["Morning paints the hillside"]])
+        result = enrich_song_entries(plan(("Praise", ["1. Silver lanterns guide our footsteps"])),
+                                     {"songs": []}, online={0: [wrong, right]})
+        self.assertEqual(lyrics(result), ["Silver lanterns guide our footsteps", "Through the cedar valley",
+                                          "Morning paints the hillside"])
+        self.assertEqual(result["evaluation"]["online_entries"], [0])
+        self.assertEqual(result["sources"][0]["origin"], "online")
+        self.assertTrue(result["evaluation"]["needs_review"])
+        self.assertIn("found online", " ".join(result["warnings"]))
+
+    def test_mismatched_online_lyrics_keep_the_posted_words(self):
+        other = self.online(3, "Harbor Song", [["Waves are rolling over harbor stones", "Bells across the bay"]])
+        supplied = ["Silver lanterns guide our footsteps"]
+        result = enrich_song_entries(plan(("Praise", supplied)), {"songs": []}, online={0: [other]})
+        self.assertEqual(lyrics(result), supplied)
+        self.assertEqual(result["evaluation"]["unresolved_entries"], [0])
+        self.assertEqual(result["evaluation"]["online_entries"], [])
+
+    def test_posted_short_title_expands_a_title_verified_online_song(self):
+        found = self.online(4, "Way Maker", [["You are here moving in our midst", "I worship you"]],
+                            title_verified=True)
+        result = enrich_song_entries(plan(("Praise", ["3. Way Maker"])), {"songs": []}, online={0: [found]})
+        self.assertEqual(lyrics(result), ["You are here moving in our midst", "I worship you"])
+
+    def test_library_match_is_never_replaced_by_online_lyrics(self):
+        stored = song("river", "Lantern River", [["Silver lanterns guide our footsteps", "Stored second line"]])
+        found = self.online(5, "Lantern", [["Silver lanterns guide our footsteps", "Online second line"]])
+        result = enrich_song_entries(plan(("Praise", ["Silver lanterns guide our footsteps"])),
+                                     {"songs": [stored]}, online={0: [found]})
+        self.assertEqual(lyrics(result)[-1], "Stored second line")
+        self.assertEqual(result["evaluation"]["online_entries"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

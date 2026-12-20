@@ -31,8 +31,13 @@ heading to target partial updates without a heading. Ambiguous updates fail for
 review instead of guessing. Protect credentials.json, token.json and the history.
 Publishing also reads library_folder_id from the settings. Matching songs use all
 unique stored lyric slides, with the source's slide boundaries retained where
-readable. Unmatched or ambiguous songs retain the supplied words and are flagged,
-never completed from model memory. song_library_cache.json caches read-only Drive
+readable. A song with no library match is searched in the online lyrics database
+lrclib.net (Gemini only names the song; set "online_lyrics": false to disable);
+online lyrics are used only if they contain the posted lines, and are flagged.
+Other unmatched or ambiguous songs keep the supplied words and are flagged, never
+completed from model memory. When someone completes a flagged slide in Drive,
+the next run learns it into learned_songs.json (SONG_LEARNED_SONGS overrides).
+song_library_cache.json caches read-only Drive
 imports. The library may hold PowerPoint (.pptx/.pptm) and ProPresenter (.pro)
 files; picture-only slides need typed lyrics and are not treated as complete songs.
 Each library-backed presentation has a plain-language PDF evaluation report in the
@@ -93,6 +98,7 @@ Run Python checks with python -m unittest discover; WhatsApp checks with npm tes
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -112,7 +118,7 @@ def _env_path(name, default):
 
 
 KEYWORDS = ("song list", "praise and worship")
-GENERATION_PROFILE = "library-song-expansion-v4-one-slide-per-song"
+GENERATION_PROFILE = "library-song-expansion-v5-online-and-learned"
 # WhatsApp member mentions arrive as "@" plus a phone number or linked ID.
 _MENTION = re.compile(r"(?<![\w@])@\d{5,}\b")
 SYSTEM_PROMPT = """
@@ -203,8 +209,31 @@ def validate_slide_content(content, message):
     return {"title": content["title"], "slides": validated_slides}
 
 
-def generate_slide_content(message, previous_content=None, library=None):
-    """Arrange a new list or explicitly targeted update; preserve source wording."""
+def _online_candidates(plan, enriched, online_lookup):
+    """Online candidates for unmatched songs, plus warnings for failed lookups."""
+    candidates, warnings = {}, []
+    for entry in enriched["evaluation"]["entries"]:
+        reason = str(entry.get("reason", ""))
+        if entry["status"] != "unresolved" or "ambiguous" in reason or "conflict" in reason:
+            continue
+        index = entry["entry_index"]
+        try:
+            found = online_lookup(plan["songs"][index]["lines"])
+        except ValueError as error:
+            # The database is down: stop instead of waiting out every song's timeout.
+            warnings.append(f"Online lyrics lookup failed: {error} Unmatched songs keep the posted words.")
+            break
+        if found:
+            candidates[index] = found
+    return candidates, warnings
+
+
+def generate_slide_content(message, previous_content=None, library=None, online_lookup=None):
+    """Arrange a new list or explicitly targeted update; preserve source wording.
+
+    ``online_lookup(lines)`` optionally returns online candidate records for a
+    song the library cannot complete (song_processing.online_lyrics).
+    """
     if previous_content is None and not matches_keywords(message):
         return None
     source = message
@@ -291,7 +320,12 @@ def generate_slide_content(message, previous_content=None, library=None):
             plan, segmentation_warnings = check_plan_coverage(plan, message)
         plan = merge_split_songs(plan)
         enriched = enrich_song_entries(plan, library)
-        enriched["warnings"] = [*segmentation_warnings, *enriched["warnings"]]
+        lookup_warnings = []
+        if online_lookup is not None:
+            candidates, lookup_warnings = _online_candidates(plan, enriched, online_lookup)
+            if candidates:
+                enriched = enrich_song_entries(plan, library, online=candidates)
+        enriched["warnings"] = [*segmentation_warnings, *lookup_warnings, *enriched["warnings"]]
         enriched["evaluation"]["segmentation_complete"] = not segmentation_warnings
         enriched["generation_profile"] = GENERATION_PROFILE
         enriched["library_fingerprint"] = library["fingerprint"]
@@ -328,10 +362,28 @@ def publish_message(message, args):
             )
         publisher = connect_google(args.credentials, args.token)
         library = None
+        online_lookup = None
         if library_folder_id:
+            from song_processing.learned_songs import learn_from_decks
             from song_processing.song_library import load_library
             cache_path = _env_path("SONG_LIBRARY_CACHE", args.settings.with_name("song_library_cache.json"))
             library = load_library(publisher.drive, library_folder_id, cache_path)
+            learned_path = _env_path("SONG_LEARNED_SONGS", args.settings.with_name("learned_songs.json"))
+            try:
+                recent = history.latest_records()
+            except ValueError as error:
+                recent = []
+                library["warnings"].append(f"Corrected songs were not learned: {error}.")
+            learned = learn_from_decks(recent, publisher.drive, publisher.slides, learned_path)
+            library = {
+                "songs": [*library["songs"], *learned["songs"]],
+                "warnings": [*library["warnings"], *learned["warnings"]],
+                "fingerprint": hashlib.sha256(
+                    (library["fingerprint"] + learned["fingerprint"]).encode("utf-8")).hexdigest(),
+            }
+            if settings.get("online_lyrics", True):
+                from song_processing.online_lyrics import find_online_lyrics
+                online_lookup = find_online_lyrics
             if existing and (
                 existing["content"].get("generation_profile") == GENERATION_PROFILE
                 and existing["content"].get("library_fingerprint") == library["fingerprint"]
@@ -339,7 +391,7 @@ def publish_message(message, args):
                 return {"status": "unchanged", **existing["presentation"], "version": existing["version"]}
         content = generate_slide_content(
             message, previous["content"] if previous and not existing else None,
-            library=library,
+            library=library, online_lookup=online_lookup,
         )
         existing = history.find_content(set_name, content)
         if existing:

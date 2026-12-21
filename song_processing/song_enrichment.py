@@ -67,7 +67,7 @@ def _positions(haystack, needle):
 
 
 def _titles(record):
-    return {_key(record.get("title", "")),
+    return {_key(record.get("title", "")), *(_key(title) for title in record.get("aliases", [])),
             _key(re.sub(r"\.(?:pro|pptx|pptm)$", "", record.get("name", ""), flags=re.IGNORECASE))} - {()}
 
 
@@ -129,7 +129,8 @@ def _match(lines, groups, previous):
             parts, title = _entry_parts(lines, record)
             # PowerPoint titles come from filenames, which often name a medley after
             # its first song: they corroborate a match but never override others.
-            weak_title = record.get("name", "").casefold().endswith((".pptx", ".pptm"))
+            weak_title = (not record.get("title_verified") and
+                          record.get("name", "").casefold().endswith((".pptx", ".pptm")))
             words = [word for part in parts for word in part["words"]]
             starts = _positions(group["words"], words)
             evidence = title or _distinctive(words)
@@ -328,6 +329,7 @@ def enrich_song_entries(plan, library, online=None):
     """
     online = online or {}
     warnings = list(library.get("warnings", []))
+    memory, _ = _prepare({"songs": library.get("memory", [])}, warnings)
     groups, line_limit = _prepare(library, warnings)
     blocks = []
     unresolved = []
@@ -340,8 +342,13 @@ def enrich_song_entries(plan, library, online=None):
         lines = list(entry.get("lines", []))
         section = entry.get("section", "")
         adjacent = previous if previous and previous["section"] == section else None
-        match, reason = _match(lines, groups, adjacent)
-        origin = "library"
+        match, reason = _match(lines, memory, None)
+        origin = "memory"
+        if match is None and "ambiguous" not in reason and "conflict" not in reason:
+            match, reason = _match(lines, groups, adjacent)
+            origin = "library"
+        if match and match["record"].get("origin") == "online":
+            origin = "online"
         if match is None and "ambiguous" not in reason and "conflict" not in reason and online.get(index):
             match = _online_match(lines, online[index])
             origin = "online"

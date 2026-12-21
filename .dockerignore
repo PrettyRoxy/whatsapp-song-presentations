@@ -13,3 +13,4 @@ google_settings.json
 presentation_history.sqlite3*
 song_library_cache.json*
 .env
+learned_songs.json*

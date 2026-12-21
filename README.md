@@ -90,9 +90,9 @@ flowchart TD
 3. **Merging.** Songs the model split into pieces (same numbered title, or
    neighbouring pieces matching the same library song) are rejoined. Pieces
    under generic headings like "Praise" are left apart.
-4. **Library expansion.** A partial song is filled in from the Drive library
-   (plus songs learned from corrected decks, see 5) only when a distinctive line
-   or exact title points to exactly one song.
+4. **Library expansion.** A partial song is filled in from song memory first,
+   then the Drive library, when a distinctive line or exact title identifies
+   a single song. Conflicts and ambiguous versions stay flagged for review.
 5. **Songs not in the library.** Gemini names the song (title and artist) from
    the posted lines, and the full lyrics are fetched from the free
    [LRCLIB](https://lrclib.net) database. They are used only when the posted
@@ -106,6 +106,29 @@ flowchart TD
    the template box height (minimum 12 pt; songs over 24 lines are flagged).
 7. **Publishing.** The deck and report go into a dated folder, using the date in
    the message heading or, failing that, the coming Sunday.
+
+### Song memory in Google Drive
+
+With `library_folder_id` configured, the worker maintains **Song Memory.json**
+directly in the output folder. Anyone with access to that folder may be able
+to read the lyrics. Use one publishing worker per folder. The local
+`learned_songs.json` mirrors the data and retains pending writes during outages.
+The worker skips a Drive write if the memory file is unreadable, ambiguous,
+or changed since it was loaded.
+
+After a successful publish, songs that pass the source checks enter memory.
+Online matches keep their review flag. Repeated imports, alternate titles and
+similar lyrics share one record. If a title points to conflicting lyrics,
+the worker keeps the existing record and flags the conflict. Existing
+presentations and library files stay in place.
+
+Before publishing, the worker checks the latest revisions of the 50 most
+recent song sets for edits. Keep each song on its original slide. Spelling
+corrections to a matched song and substantial additions that keep an
+unmatched excerpt intact can be learned automatically. For a complete song
+that only has the posted text, put **[song complete]** on its own line in
+the slide's speaker notes. The next run can then learn it without adding
+anything to the projected lyrics. Leave this marker off incomplete excerpts.
 
 ## Engineering decisions and trade-offs
 
@@ -172,7 +195,7 @@ never a message to the group. Results are delivered through Drive instead.
 ## Testing and CI
 
 ```bash
-python -m unittest discover     # ~140 Python tests
+python -m unittest discover     # ~150 Python tests
 npm test                        # 12 Node tests for the listener
 ruff check .
 ```

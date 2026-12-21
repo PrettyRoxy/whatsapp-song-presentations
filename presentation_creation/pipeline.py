@@ -36,7 +36,8 @@ lrclib.net (Gemini only names the song; set "online_lyrics": false to disable);
 online lyrics are used only if they contain the posted lines, and are flagged.
 Other unmatched or ambiguous songs keep the supplied words and are flagged, never
 completed from model memory. When someone completes a flagged slide in Drive,
-the next run learns it into learned_songs.json (SONG_LEARNED_SONGS overrides).
+the next run syncs it to Song Memory.json in the output folder. learned_songs.json
+(SONG_LEARNED_SONGS overrides) is a local mirror.
 song_library_cache.json caches read-only Drive
 imports. The library may hold PowerPoint (.pptx/.pptm) and ProPresenter (.pro)
 files; picture-only slides need typed lyrics and are not treated as complete songs.
@@ -98,7 +99,6 @@ Run Python checks with python -m unittest discover; WhatsApp checks with npm tes
 """
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -118,7 +118,7 @@ def _env_path(name, default):
 
 
 KEYWORDS = ("song list", "praise and worship")
-GENERATION_PROFILE = "library-song-expansion-v5-online-and-learned"
+GENERATION_PROFILE = "library-song-expansion-v6-drive-memory"
 # WhatsApp member mentions arrive as "@" plus a phone number or linked ID.
 _MENTION = re.compile(r"(?<![\w@])@\d{5,}\b")
 SYSTEM_PROMPT = """
@@ -364,7 +364,7 @@ def publish_message(message, args):
         library = None
         online_lookup = None
         if library_folder_id:
-            from song_processing.learned_songs import learn_from_decks
+            from song_processing.learned_songs import save_memory, sync_memory
             from song_processing.song_library import load_library
             cache_path = _env_path("SONG_LIBRARY_CACHE", args.settings.with_name("song_library_cache.json"))
             library = load_library(publisher.drive, library_folder_id, cache_path)
@@ -374,13 +374,11 @@ def publish_message(message, args):
             except ValueError as error:
                 recent = []
                 library["warnings"].append(f"Corrected songs were not learned: {error}.")
-            learned = learn_from_decks(recent, publisher.drive, publisher.slides, learned_path)
-            library = {
-                "songs": [*library["songs"], *learned["songs"]],
-                "warnings": [*library["warnings"], *learned["warnings"]],
-                "fingerprint": hashlib.sha256(
-                    (library["fingerprint"] + learned["fingerprint"]).encode("utf-8")).hexdigest(),
-            }
+            memory = sync_memory(recent, publisher.drive, publisher.slides, learned_path, folder_id)
+            base_hash = library["fingerprint"]
+            library = {**library, "memory": memory.songs,
+                       "warnings": [*library["warnings"], *memory.warnings],
+                       "fingerprint": memory.fingerprint(base_hash)}
             if settings.get("online_lyrics", True):
                 from song_processing.online_lyrics import find_online_lyrics
                 online_lookup = find_online_lyrics
@@ -405,6 +403,12 @@ def publish_message(message, args):
             folder_id = publisher.subfolder(folder_id, service_folder_name(set_name))
         presentation = publisher.publish(
             content, template_id, folder_id, name)
+        if library_folder_id:
+            memory.capture(content)
+            save_memory(memory, learned_path)
+            content["library_fingerprint"] = memory.fingerprint(base_hash)
+            if memory.warnings:
+                presentation["memory_warnings"] = memory.warnings
         try:
             saved = history.record(set_name, message, content, presentation)
         except Exception as error:

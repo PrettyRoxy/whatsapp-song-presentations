@@ -122,6 +122,31 @@ class SongPipelineTests(unittest.TestCase):
             heading, "Hark the herald angels sing", "Glory to the newborn King",
         ]}])
 
+    def test_altered_model_output_for_a_new_list_falls_back_to_the_posted_lines(self):
+        message = "*CHRISTMAS SERVICE DECEMBER 25TH*\n\n*HYMN* {*256*} - BECAUSE HE LIVES"
+        response = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps({
+            "title": "Christmas Service December 25th",
+            "songs": [{"section": "Hymn 256", "lines": ["Because He Lives"]}],
+        })}]}}]}
+        captured = []
+
+        def fake_enrich(plan, library):
+            captured.append(plan)
+            return {"warnings": [], "evaluation": {}}
+
+        generate = pipeline["generate_slide_content"]
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch.dict(generate.__globals__, {
+                "urlopen": lambda *args, **kwargs: io.StringIO(json.dumps(response)),
+            }),
+            patch("song_processing.song_enrichment.enrich_song_entries", fake_enrich),
+        ):
+            result = generate(message, library={"fingerprint": "test"})
+        self.assertEqual(captured[0]["title"], "*CHRISTMAS SERVICE DECEMBER 25TH*")
+        self.assertEqual(captured[0]["songs"], [{"section": "", "lines": ["*HYMN* {*256*} - BECAUSE HE LIVES"]}])
+        self.assertFalse(result["evaluation"]["segmentation_complete"])
+
     def test_blocked_prompt_is_reported_without_missing_candidate_error(self):
         generate = pipeline["generate_slide_content"]
         with (
@@ -142,6 +167,19 @@ class SongPipelineTests(unittest.TestCase):
         self.assertEqual(pipeline["remove_mentions"](message),
                          "Song List\nI will sing your praise\n"
                          "Write to choir@church.org\nHallelujah @ 3 o'clock")
+
+    def test_title_only_song_mode_output_can_be_empty_for_source_fallback(self):
+        validate = pipeline["validate_slide_content"]
+        content = {"title": "Christmas Service", "slides": []}
+        self.assertEqual(validate(content, "Christmas Service\nHymn 256", allow_empty=True)["slides"], [])
+        with self.assertRaises(ValueError):
+            validate(content, "Christmas Service\nHymn 256")
+
+    def test_group_mentions_and_invisible_characters_are_removed(self):
+        message = "*CHRISTMAS SERVICE DECEMBER 25TH*\n\n*HYMN* {*256*} - BECAUSE HE LIVES\n\u200b@all"
+        self.assertEqual(pipeline["remove_mentions"](message),
+                         "*CHRISTMAS SERVICE DECEMBER 25TH*\n\n*HYMN* {*256*} - BECAUSE HE LIVES")
+        self.assertEqual(pipeline["remove_mentions"]("Praise @Everyone\nfall@all.org"), "Praise\nfall@all.org")
 
 
 if __name__ == "__main__":

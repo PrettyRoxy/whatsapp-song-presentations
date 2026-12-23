@@ -4,6 +4,10 @@ Pair interactively: .venv/Scripts/python.exe -m whatsapp_group.whatsapp_runner p
 List linked groups: .venv/Scripts/python.exe -m whatsapp_group.whatsapp_runner groups
 Select an exact group ID: .venv/Scripts/python.exe -m whatsapp_group.whatsapp_runner select GROUP_ID
 Inspect connection: .venv/Scripts/python.exe -m whatsapp_group.whatsapp_runner status
+Trigger words: ... whatsapp_runner keywords            (list)
+               ... whatsapp_runner keywords add WORD   (add, then look back through the group)
+               ... whatsapp_runner keywords remove WORD
+Look back again without changing words: ... whatsapp_runner backfill
 Install background intake after pairing and selection (commands run from project root):
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File background_processing/windows_runner.ps1 \
 -Component WhatsApp -Action Install
@@ -15,7 +19,10 @@ image is also saved at runtime/whatsapp/pairing-qr.png and deleted after linking
 Never share it or the auth folder. This is an unofficial client and may lead to
 account restrictions. Filtering one group does not scope account access.
 Qualifying text from all members, including this phone's own posts, is processed.
-Messages before group activation are excluded; no history enumeration is done.
+Messages before group activation are excluded. History is read only on request
+(keywords add, backfill): the running listener re-reads up to 1000 recent group
+messages, queues those posted since activation that match a trigger word, and
+skips any already queued. The result is written to backfill-result.json.
 Post-activation messages delivered after downtime are eligible and deduplicated,
 but WhatsApp offline delivery is not guaranteed. No automatic replies are sent.
 Install dependencies with npm ci using Node 22.12+ (the current project uses 24).
@@ -143,15 +150,74 @@ def launch(command, group_id=None):
         # Node and browser children when Task Scheduler forcibly stops this task.
 
 
+def _write_private_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    if os.name != "nt":
+        os.chmod(temporary, 0o600)
+    os.replace(temporary, path)
+
+
+def request_backfill(reason):
+    """Ask the running listener to look back through the selected group."""
+    secure_state()
+    from datetime import UTC, datetime
+
+    _write_private_json(STATE / "backfill-request.json",
+                        {"requested_at": datetime.now(UTC).isoformat(timespec="seconds"), "reason": reason})
+
+
+def manage_keywords(action, words):
+    from presentation_creation import pipeline
+
+    current = list(pipeline.configured_keywords())
+    if action is None:
+        print(json.dumps({"keywords": current, "file": str(pipeline.keywords_file())}, indent=2))
+        return 0
+    words = [" ".join(word.split()) for word in words if word.strip()]
+    if action not in ("add", "remove") or not words:
+        raise ValueError("Use: keywords, keywords add WORD..., or keywords remove WORD...")
+    folded = [word.casefold() for word in current]
+    if action == "add":
+        added = [word for word in words if word.casefold() not in folded]
+        updated = current + added
+    else:
+        drop = {word.casefold() for word in words}
+        updated = [word for word in current if word.casefold() not in drop]
+        if not updated:
+            raise ValueError("At least one trigger word must remain.")
+        added = []
+    _write_private_json(pipeline.keywords_file(), {"keywords": updated})
+    result = {"keywords": updated}
+    if added:
+        request_backfill("keyword added: " + ", ".join(added))
+        result["backfill"] = ("requested: the running listener will look back through the group within "
+                              "about 15 seconds; see backfill-result.json or status")
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("pair", "groups", "select", "run", "status"))
-    parser.add_argument("group_id", nargs="?")
+    parser.add_argument("command", choices=("pair", "groups", "select", "run", "status", "keywords", "backfill"))
+    parser.add_argument("arguments", nargs="*")
     args = parser.parse_args()
-    if (args.command == "select") != bool(args.group_id):
+    if args.command == "keywords":
+        try:
+            return manage_keywords(args.arguments[0] if args.arguments else None, args.arguments[1:])
+        except (OSError, ValueError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+    if args.command == "backfill":
+        request_backfill("manual backfill")
+        print(json.dumps({"backfill": "requested"}))
+        return 0
+    group_id = args.arguments[0] if args.arguments else None
+    if (args.command == "select") != bool(group_id) or len(args.arguments) > 1:
         parser.error("Supply an exact GROUP_ID only with select.")
     try:
-        return launch(args.command, args.group_id)
+        return launch(args.command, group_id)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         if sys.stderr is not None:
             print(f"Error: {error}", file=sys.stderr)

@@ -1,7 +1,9 @@
 'use strict';
 
-// Local linked-device intake. Never sends messages, fetches chat history, or
-// forwards direct messages. Authentication and browser history are private.
+// Local linked-device intake. Never sends or forwards messages. It reads the
+// selected group's recent history only when a backfill is requested (for
+// example after a trigger word is added), and even then only messages posted
+// since the group was selected. Authentication and browser history are private.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -51,6 +53,10 @@ const QR = path.join(STATE, 'pairing-qr.png');
 const HEALTH = path.join(STATE, 'health.json');
 const RELINK = path.join(STATE, 'needs-pairing');
 const SPOOL = path.join(STATE, 'pending');
+const BACKFILL_REQUEST = path.join(STATE, 'backfill-request.json');
+const BACKFILL_RESULT = path.join(STATE, 'backfill-result.json');
+const BACKFILL_LIMIT = 1000;
+const BACKFILL_POLL_MS = 15000;
 
 function writeJson(filename, value) {
     fs.mkdirSync(path.dirname(filename), { recursive: true });
@@ -104,6 +110,7 @@ function spoolMessage(envelope) {
 }
 
 function drainSpool(config) {
+    const counts = { queued: 0, already_queued: 0, ignored: 0 };
     fs.mkdirSync(SPOOL, { recursive: true });
     const pending = fs.readdirSync(SPOOL).filter(name => name.endsWith('.json')).map(name => {
         const filename = path.join(SPOOL, name);
@@ -135,8 +142,45 @@ function drainSpool(config) {
         }
         // SQLite owns the ID/job atomically. A crash before deletion safely replays.
         fs.unlinkSync(filename);
+        if (!result.job_id) counts.ignored += 1;
+        else if (result.status === 'pending') counts.queued += 1;
+        else counts.already_queued += 1;
         console.log(result.job_id ? `Queue job ${result.job_id}: ${result.status}` : 'Non-keyword group text ignored');
     }
+    return counts;
+}
+
+// Re-read the selected group's recent messages and hand any that now match a
+// trigger word to the queue. Queue source IDs make this safe to repeat: messages
+// already queued return their original job instead of creating a duplicate.
+function backfillEnvelopes(messages, config) {
+    const envelopes = [];
+    for (const message of messages) {
+        const envelope = messageForIntake(message, config);
+        if (envelope) envelopes.push(envelope);
+    }
+    return envelopes;
+}
+
+async function runBackfill(client, config) {
+    let request;
+    try { request = JSON.parse(fs.readFileSync(BACKFILL_REQUEST, 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT') return; request = {}; }
+    console.log('Backfill: reading recent messages from the selected group');
+    const chat = await client.getChatById(config.group_id);
+    const messages = await chat.fetchMessages({ limit: BACKFILL_LIMIT });
+    const envelopes = backfillEnvelopes(messages, config);
+    for (const envelope of envelopes) spoolMessage(envelope);
+    const counts = drainSpool(config);
+    const result = {
+        requested_at: request.requested_at ?? null, reason: request.reason ?? null,
+        finished_at: new Date().toISOString(), scanned: messages.length,
+        eligible: envelopes.length, ...counts,
+    };
+    writeJson(BACKFILL_RESULT, result);
+    fs.rmSync(BACKFILL_REQUEST, { force: true });
+    console.log(`Backfill: scanned ${result.scanned}, eligible ${result.eligible}, newly queued ${result.queued}, ` +
+        `already queued ${result.already_queued}, no trigger word ${result.ignored}`);
 }
 
 function health(state, detail) {
@@ -275,6 +319,21 @@ async function connect(mode) {
             drainSpool(config);
             health('ready', 'Receiving post-activation text from the selected group only.');
             console.log('WhatsApp listener ready for the selected group');
+            const checkBackfill = () => {
+                if (stopping) return;
+                intake = intake.then(() => runBackfill(client, config))
+                    .catch(error => {
+                        // Live intake keeps running; record the failure instead of retrying forever.
+                        const detail = `${error?.name || 'Error'}: ${error?.message || String(error)}`;
+                        console.error('Backfill failed:', detail);
+                        try {
+                            writeJson(BACKFILL_RESULT, { finished_at: new Date().toISOString(), error: detail });
+                            fs.rmSync(BACKFILL_REQUEST, { force: true });
+                        } catch { /* reported in the log above */ }
+                    });
+            };
+            checkBackfill();
+            setInterval(checkBackfill, BACKFILL_POLL_MS).unref();
         })().catch(error => {
             console.error('WhatsApp startup failed:', error.name || 'Error', error.message || 'Unknown error');
             return stop(1, 'Could not finish WhatsApp startup; check the linked account and selected group.');
@@ -298,13 +357,15 @@ async function main() {
             group_name: config?.group_name, activated_at: config?.activated_at,
             pairing_required: fs.existsSync(RELINK),
             pending_handoffs: fs.existsSync(SPOOL) ? fs.readdirSync(SPOOL).filter(name => name.endsWith('.json')).length : 0,
+            backfill_requested: fs.existsSync(BACKFILL_REQUEST),
+            last_backfill: fs.existsSync(BACKFILL_RESULT) ? JSON.parse(fs.readFileSync(BACKFILL_RESULT, 'utf8')) : null,
             note: 'Last recorded listener state; check the service supervisor (scheduled task or container) to confirm the process is running.' }, null, 2));
         return;
     }
     await connect(mode);
 }
 
-module.exports = { messageForIntake, stateDir, pythonExecutable, headlessPairing, puppeteerOptions, LINUX_CHROMIUM_ARGS };
+module.exports = { messageForIntake, backfillEnvelopes, stateDir, pythonExecutable, headlessPairing, puppeteerOptions, LINUX_CHROMIUM_ARGS };
 if (require.main === module) main().catch(error => {
     console.error(error.message);
     process.exit(1);

@@ -249,6 +249,14 @@ heading is treated as an update. Check progress with
 have produced output; check Drive before running
 `retry <id> --acknowledge-duplicate-risk`.
 
+**Trigger words.** `python -m whatsapp_group.whatsapp_runner keywords` lists them;
+`keywords add WORD` adds one and asks the running listener to look back through
+the selected group (up to 1000 recent messages, only those posted since the
+group was selected). Matches are queued and anything already queued is skipped,
+so a list posted before its word was added still gets a deck. `keywords remove
+WORD` and `backfill` (look back again) are also available; on the server, run
+them as `docker compose exec songs /app/deploy/entrypoint.sh keywords add WORD`.
+
 ## Limitations
 
 - The library importer reads PowerPoint (`.pptx`/`.pptm`) and ProPresenter

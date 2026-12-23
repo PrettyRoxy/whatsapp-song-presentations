@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { messageForIntake, stateDir, pythonExecutable, headlessPairing, puppeteerOptions, LINUX_CHROMIUM_ARGS } =
+const { messageForIntake, backfillEnvelopes, stateDir, pythonExecutable, headlessPairing, puppeteerOptions, LINUX_CHROMIUM_ARGS } =
     require('./whatsapp_listener.cjs');
 
 const config = { group_id: 'chosen@g.us', activated_at: 1000 };
@@ -48,6 +48,18 @@ test('acceptance preserves source wording and distinct message identities', () =
     assert.equal(first.message, second.message);
     assert.notEqual(first.source_id, second.source_id);
     assert.equal(messageForIntake(message({ id: {} }), config), null);
+});
+
+test('backfill keeps only post-activation text from the selected group', () => {
+    const history = [
+        message({ timestamp: 900, id: { _serialized: 'before-activation' } }),
+        message({ from: 'another@g.us', id: { _serialized: 'other-group' } }),
+        message({ type: 'image', id: { _serialized: 'photo' } }),
+        message({ body: 'Sunday service songs', id: { _serialized: 'after-1' } }),
+        message({ fromMe: true, from: 'linked@c.us', to: 'chosen@g.us', id: { _serialized: 'own-post' } }),
+    ];
+    assert.deepEqual(backfillEnvelopes(history, config).map(e => e.source_id),
+        ['whatsapp:after-1', 'whatsapp:own-post']);
 });
 
 const root = path.resolve('/project');

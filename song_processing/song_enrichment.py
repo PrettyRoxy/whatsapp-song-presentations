@@ -29,6 +29,7 @@ LONG_SONG_LINES = 24
 _COMMON = set("a an and are as at be for from good he i in is it lord me my of oh on or our the this to we you "
               "your".split())
 _ENTRY_NUMBER = re.compile(r"^\s*\d+\s*[.)]\s*")
+_HYMN_LABEL = {"hymn", "hymns", "no", "number", "num"}
 
 
 def _tokens(text):
@@ -53,6 +54,19 @@ def _lyric_tokens(lines):
 
 def _distinctive(words):
     return len(words) >= 5 and len(set(words) - _COMMON) >= 3
+
+
+def _title_keys(words):
+    """The posted first line, plus the same line without a "Hymn 256 -" style label."""
+    keys = [tuple(words)]
+    rest = list(words)
+    while rest and rest[0] in _HYMN_LABEL:
+        rest = rest[1:]
+    if rest != list(words):
+        keys.append(tuple(rest))
+    if rest and rest[0].isdigit():
+        keys.append(tuple(rest[1:]))
+    return [key for key in keys if key]
 
 
 def _title_distinctive(words):
@@ -108,12 +122,14 @@ def _entry_parts(lines, record):
             line = _ENTRY_NUMBER.sub("", line)
         body, note = _repeat_parts(line)
         words = _tokens(body)
-        if (index == 0 and tuple(words) in _titles(record)
-                and (record.get("title_verified") or _title_distinctive(words))):
+        matched = next((key for key in _title_keys(words) if key in _titles(record)
+                        and (record.get("title_verified") or _title_distinctive(list(key)))),
+                       None) if index == 0 else None
+        if matched:
             title = True
             # A title can itself be the actual first lyric; keep that lyric.
             opening = _lyric_tokens(record["slides"][0])
-            if opening[:len(words)] != words:
+            if opening[:len(matched)] != list(matched):
                 parts.append({"body": "", "words": [], "note": note})
                 continue
         parts.append({"body": body, "words": words, "note": note})

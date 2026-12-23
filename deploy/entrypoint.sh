@@ -6,6 +6,7 @@
 #   listener run only the WhatsApp listener
 #   pair     link WhatsApp (prints a QR in the logs/terminal)
 #   groups | select GROUP_ID | status   WhatsApp helpers
+#   keywords [add|remove WORD...] | backfill   trigger words; adding one looks back through the group
 #   queue ARGS...  pass-through to background_processing.unattended (status, retry, enqueue)
 #   publish ARGS... pass-through to presentation_creation.pipeline
 set -euo pipefail
@@ -68,6 +69,7 @@ case "$cmd" in
   listener) exec python -m whatsapp_group.whatsapp_runner run ;;
   pair|groups|status) exec python -m whatsapp_group.whatsapp_runner "$cmd" ;;
   select)   exec python -m whatsapp_group.whatsapp_runner select "$@" ;;
+  keywords|backfill) exec python -m whatsapp_group.whatsapp_runner "$cmd" "$@" ;;
   queue)    exec python -m background_processing.unattended "$@" ;;
   publish)  exec python -m presentation_creation.pipeline "$@" ;;
   *)        exec "$cmd" "$@" ;;

@@ -175,7 +175,8 @@ def sync_memory(records, drive, slides_api, path, folder=None):
     elif state.get("pending"):
         for song in state.get("songs", []):
             source = {**song, "id": song["sources"][0]}
-            memory.remember(source, song["slides"][0], corrected_at=song["modified_time"])
+            memory.remember(source, [line for part in song["slides"] for line in part],
+                            corrected_at=song["modified_time"], stanzas=song["slides"], chorus=song.get("chorus"))
     seen = state.get("decks", {}) if memory.songs or not folder else {}
     for record in records:
         content, deck_id = record["content"], record["presentation"]["id"]

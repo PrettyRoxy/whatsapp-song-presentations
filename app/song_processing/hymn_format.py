@@ -6,12 +6,12 @@ each slide says which lines those are, so the lyric checks can look past them.
 """
 
 import re
-import tomllib
 from difflib import SequenceMatcher
 from functools import lru_cache
-from pathlib import Path
 
-RULES_PATH = Path(__file__).resolve().parents[2] / "config" / "hymn_rules.toml"
+from app.rules import CONFIG, read_rules
+
+RULES_PATH = CONFIG / "hymn_rules.toml"
 _RULE_TYPES = {"verse_label": str, "chorus_label": str, "max_lines_together": int, "closing_line": str}
 _HYMN_NAME = re.compile(r"^\s*(?:#\s*\d{1,3}(?!\d)|\d{3}\s+[A-Za-z]|hymn\b(?!\s+medley))", re.IGNORECASE)
 _POSTED_HYMN = re.compile(r"^[\W_]*hymns?(?![a-z])(?!\s+medley)", re.IGNORECASE)
@@ -21,20 +21,7 @@ _SAME_CHORUS = 0.8  # Copies of a chorus often differ by a word or two between s
 
 
 def load_rules(path=RULES_PATH):
-    """Read and check the rules; a mistake in the file names the rule at fault."""
-    try:
-        rules = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as error:
-        raise ValueError(f"Cannot read the hymn rules in {Path(path).name}: {error}") from None
-    if set(rules) != set(_RULE_TYPES):
-        wrong = sorted(set(rules) ^ set(_RULE_TYPES))
-        raise ValueError(f"{Path(path).name}: missing or unknown rule(s): {', '.join(wrong)}")
-    for name, kind in _RULE_TYPES.items():
-        if type(rules[name]) is not kind:
-            raise ValueError(f"{Path(path).name}: {name} must be {'text' if kind is str else 'a whole number'}")
-    if rules["max_lines_together"] < 1:
-        raise ValueError(f"{Path(path).name}: max_lines_together must be at least 1")
-    return rules
+    return read_rules(path, _RULE_TYPES)
 
 
 @lru_cache(maxsize=1)

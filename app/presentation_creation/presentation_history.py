@@ -102,6 +102,10 @@ class PresentationHistory:
     def lookup(self, set_name):
         return next(self._records(set_name), None)
 
+    def older_records(self, set_name, version):
+        """Every revision of the set before this version."""
+        return [record for record in self._records(set_name) if record["version"] < version]
+
     def latest_records(self, limit=50):
         """Latest revision of each of the most recently saved song sets."""
         rows = self._connection.execute(

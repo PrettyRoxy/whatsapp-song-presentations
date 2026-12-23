@@ -11,8 +11,11 @@ import json
 import math
 import os
 import uuid
+from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
+
+from app.rules import slide_rules
 
 SCOPES = (
     "https://www.googleapis.com/auth/drive",
@@ -114,8 +117,7 @@ def connect_google(credentials_path, token_path):
 
 
 DEFAULT_FONT_PT = 28.0
-MIN_FONT_PT = 12.0
-MAX_FONT_PT = 72.0  # The choir's own decks show one or two short lines at 60-76pt.
+PUBLISH_TIME = timedelta(minutes=2)  # A deck changed later than this was changed by a person.
 # A line of n characters at size f is about n * CHAR_WIDTH * f wide (fitted to the
 # choir's reference decks, bold and centred), and each row takes f * LINE_SPACING
 # (measured on the template's font; tighter spacing ran text off the slide).
@@ -126,20 +128,20 @@ EMU_PER_PT = 12700
 
 
 def fit_font_size(lines, box_height_pt, box_width_pt=None):
-    """Largest size (0.5pt steps, 12-72pt) at which the lines, wrapped to the box
+    """Largest size (0.5pt steps, within the slide rules) at which the lines, wrapped to the box
     width, fill the box height without overflowing; None when the box is unknown."""
     if not lines or not box_height_pt or box_height_pt <= 0:
         return None
     height = box_height_pt - 2 * INSET_PT
     width = box_width_pt - 2 * INSET_PT if box_width_pt else None
-    size = MAX_FONT_PT
-    while size > MIN_FONT_PT:
+    size, smallest = float(slide_rules()["largest_text"]), float(slide_rules()["smallest_text"])
+    while size > smallest:
         rows = sum(max(1, math.ceil(len(line) * CHAR_WIDTH * size / width)) if width else 1
                    for line in lines)
         if rows * size * LINE_SPACING <= height:
             return size
         size -= 0.5
-    return MIN_FONT_PT
+    return smallest
 
 
 def _shapes(elements):
@@ -233,6 +235,47 @@ class GoogleSlidesPublisher:
             fields="id", supportsAllDrives=True,
         ).execute()
         return created["id"]
+
+    def is_unedited(self, deck_id, content):
+        """True only when a published deck is surely as it was made: no change after
+        publishing finished, and the same words on the same slides."""
+        deck = self.drive.files().get(
+            fileId=deck_id, fields="createdTime,modifiedTime", supportsAllDrives=True).execute()
+        created, modified = (datetime.fromisoformat(deck[key]) for key in ("createdTime", "modifiedTime"))
+        if modified - created > PUBLISH_TIME:
+            return False
+        pages = self.slides.presentations().get(presentationId=deck_id).execute().get("slides", [])
+        return len(pages) == len(content["slides"]) and all(
+            " ".join(" ".join(slide["lines"]).split()) in
+            [" ".join(text.split()) for text in _shape_texts(page.get("pageElements", []))]
+            for page, slide in zip(pages, content["slides"], strict=True))
+
+    def trash_old_decks(self, records):
+        """Move earlier versions and their reports to the Drive trash unless edited.
+
+        Returns (number trashed, links kept because they were edited or unreadable).
+        """
+        trashed, kept = 0, []
+        for record in records:
+            old = record["presentation"]
+            try:
+                state = self.drive.files().get(
+                    fileId=old["id"], fields="trashed", supportsAllDrives=True).execute()
+                if state.get("trashed"):
+                    continue
+                if not self.is_unedited(old["id"], record["content"]):
+                    kept.append(old["url"])
+                    continue
+                for file_id in (old["id"], old.get("report_id")):
+                    if file_id:
+                        self.drive.files().update(
+                            fileId=file_id, body={"trashed": True}, supportsAllDrives=True).execute()
+                trashed += 1
+            except Exception as error:
+                # A deck deleted by hand is simply gone; anything else is left alone.
+                if getattr(getattr(error, "resp", None), "status", None) != 404:
+                    kept.append(old["url"])
+        return trashed, kept
 
     def publish(self, content, template_id, folder_id, name):
         """Create a new presentation; never mutate the original reference."""

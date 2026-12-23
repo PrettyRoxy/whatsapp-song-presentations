@@ -14,6 +14,7 @@ from collections import Counter
 from math import ceil
 from statistics import median_low
 
+from app.rules import slide_rules
 from app.song_processing.hymn_format import hymn_slides, is_hymn, stands_alone, without_labels
 
 _WORD = re.compile(r"(?:[^\W_]|[\u0300-\u036f])+(?:['’ʼ](?:[^\W_]|[\u0300-\u036f])+)*", re.UNICODE)
@@ -27,8 +28,7 @@ _INSTRUCTION = re.compile(
     r"|(?:chorus|verse|bridge|refrain)\s*(?:\(?\d+\s*x\)?|\(?x\s*\d+\)?|twice)"
     r"|\d+\s*x|x\s*\d+)\s*[\])]?)$", re.IGNORECASE,
 )
-# Each verse (with its chorus) is one slide. Beyond this many lines the fitted text gets small.
-LONG_SONG_LINES = 24
+# Each verse (with its chorus) is one slide.
 ROW_CHARS = 44  # Roughly one row of comfortably large text.
 _CHORUS_LABEL = re.compile(r"^\s*[\[(]?\s*(?:chorus|refrain|ch)\b", re.IGNORECASE)
 # A single stored block this long is split into verses when its chorus repeats.
@@ -536,13 +536,14 @@ def enrich_song_entries(plan, library, online=None):
         })
 
     risks = []
+    crowded = slide_rules()["crowded_slide_rows"]
     for index, slide in enumerate(slides):
         # The publisher sizes text to fit and Slides wraps long lines, so a long line
         # alone is fine: flag only slides with so many wrapped rows that the text gets
         # small, or a word too long to wrap.
         rows = sum(max(1, ceil(len(line) / ROW_CHARS)) for line in slide["lines"])
         unbreakable = [word for line in slide["lines"] for word in line.split() if len(word) > ROW_CHARS]
-        if rows > LONG_SONG_LINES or unbreakable:
+        if rows > crowded or unbreakable:
             risks.append({"slide_index": index, "line_count": len(slide["lines"]), "row_count": rows,
                           "unbreakable_tokens": unbreakable,
                           "max_line_length": max((len(line) for line in slide["lines"]), default=0)})
@@ -565,7 +566,7 @@ def enrich_song_entries(plan, library, online=None):
            ("source_fidelity", "completeness", "order_preserved", "repeats_preserved")):
         warnings.append("Deterministic source/repetition checks need review; consult the per-entry evaluation.")
     if risks:
-        warnings.append(f"Readability review: {len(risks)} slide(s) exceed {LONG_SONG_LINES} wrapped rows or "
+        warnings.append(f"Readability review: {len(risks)} slide(s) exceed {crowded} wrapped rows or "
                         "contain a word too long to wrap; "
                         "this heuristic is not render/OCR proof and the template theme is unchanged.")
     return {"title": plan.get("title", "Song List"), "slides": slides, "warnings": warnings,

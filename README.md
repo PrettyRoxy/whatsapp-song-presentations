@@ -142,9 +142,9 @@ anything to the projected lyrics. Leave this marker off incomplete excerpts.
   interrupted mid-publish may already have created a deck, so it is held in
   `review` rather than retried automatically; a retry needs
   `--acknowledge-duplicate-risk`.
-- *Revisions never overwrite.* Re-posting a list with the same first line
-  creates a new deck and records it in the history; earlier versions stay in
-  Drive.
+- *Revisions never overwrite.* Re-posting a list with the same first line makes a new
+  deck and leaves the old one's contents alone. The old deck then moves to the Drive
+  trash, unless someone edited it: then it stays, so no hand-made change is lost.
 - *Honest reporting.* Every deck gets a PDF covering what worked, what needs
   attention (with song and slide numbers) and next actions, grouped by cause.
 
@@ -178,7 +178,7 @@ never a message to the group. Results are delivered through Drive instead.
 | `app/song_processing/` | Song segmentation checks, split-song merging, `.pptx`/`.pro` library import, matching and expansion, online lyrics lookup, learning from corrected decks |
 | `app/presentation_creation/` | Main pipeline, Google Slides publishing and font fitting, service date, revision history |
 | `app/evaluation_reports/` | Plain-language findings and PDF rendering |
-| `config/` | Files you edit: `hymn_rules.toml` (hymn layout rules) and `google_settings.example.json` (settings template) |
+| `config/` | Files you edit: `slide_rules.toml` (rules for every deck), `hymn_rules.toml` (hymn layout rules) and `google_settings.example.json` (settings template) |
 | `tests/` | All Python and Node tests |
 | `demo/` | Offline demo with sample message, sample library and recorded Gemini reply |
 | `deploy/` | Container entrypoint, Azure provisioning and redeploy scripts, cloud guide |
@@ -240,6 +240,11 @@ heading is treated as an update. Check progress with
 `python -m app.whatsapp_group.whatsapp_runner status`. A job in `review` may already
 have produced output; check Drive before running
 `retry <id> --acknowledge-duplicate-risk`.
+
+**Slide rules.** [config/slide_rules.toml](config/slide_rules.toml) holds the written
+rules for every deck: text sizes, when the report calls a slide crowded, skipping messages
+that have a trigger word but no songs, and moving a service's older decks to the Drive
+trash when a changed list makes a new one. A deck someone has edited is never trashed.
 
 **Hymn rules.** [config/hymn_rules.toml](config/hymn_rules.toml) holds the written rules for hymn
 slides: the "Verse 1" and "Chorus" headings, when a long chorus moves to its own slide,

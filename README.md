@@ -239,6 +239,11 @@ heading is treated as an update. Check progress with
 have produced output; check Drive before running
 `retry <id> --acknowledge-duplicate-risk`.
 
+**Hymn rules.** [hymn_rules.toml](hymn_rules.toml) holds the written rules for hymn
+slides: the "Verse 1" and "Chorus" headings, when a long chorus moves to its own slide,
+and the closing "Amen". They apply to numbered hymn files and to songs the message calls
+a hymn. Edit a value there to change every hymn; the lyrics themselves never change.
+
 **Trigger words.** `python -m whatsapp_group.whatsapp_runner keywords` lists them;
 `keywords add WORD` adds one and asks the running listener to look back through
 the selected group (up to 1000 recent messages, only those posted since the

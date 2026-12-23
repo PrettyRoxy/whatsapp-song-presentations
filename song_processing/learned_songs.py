@@ -7,6 +7,7 @@ import tempfile
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from song_processing.hymn_format import without_format_lines
 from song_processing.song_memory import SongMemory
 
 _VERSION = 2
@@ -136,8 +137,16 @@ def _read_corrections(memory, content, pages, deck_id, modified):
         if any(lines is None for lines, _ in boxes):
             continue
         source = slides[0].get("source")
-        supplied = [line for slide in slides for line in slide["lines"]]
-        edited = [line for lines, _ in boxes for line in lines]
+        # Headings and an added Amen come from the hymn rules; they are never lyrics.
+        supplied = [line for slide in slides for line in without_format_lines(slide["lines"], slide)]
+        stanzas = []
+        for slide, (box, _) in zip(slides, boxes, strict=True):
+            box = without_format_lines(box, slide)
+            if slide.get("continues") and stanzas:
+                stanzas[-1].extend(box)  # a chorus on its own slide belongs to its verse
+            else:
+                stanzas.append(list(box))
+        edited = [line for stanza in stanzas for line in stanza]
         lines = _decide(edited, supplied, any(confirmed for _, confirmed in boxes), bool(source))
         if lines is None:
             continue
@@ -146,7 +155,7 @@ def _read_corrections(memory, content, pages, deck_id, modified):
             source = {"id": f"learned:{deck_id}:{group['indices'][0]}", "title": title, "name": title}
         # Remember each slide as a verse so the song is shown the same way next time.
         memory.remember({k: v for k, v in source.items() if k not in ("stanzas", "chorus")}, lines,
-                        corrected_at=modified, stanzas=[lines for lines, _ in boxes])
+                        corrected_at=modified, stanzas=stanzas)
 
 
 def sync_memory(records, drive, slides_api, path, folder=None):

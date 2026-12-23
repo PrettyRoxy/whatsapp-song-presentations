@@ -14,6 +14,8 @@ from collections import Counter
 from math import ceil
 from statistics import median_low
 
+from song_processing.hymn_format import hymn_slides, is_hymn, stands_alone, without_labels
+
 _WORD = re.compile(r"(?:[^\W_]|[\u0300-\u036f])+(?:['’ʼ](?:[^\W_]|[\u0300-\u036f])+)*", re.UNICODE)
 _SUFFIX = re.compile(
     r"\s*(\((?:(?:\d+\s*x|x\s*\d+)|repeat\b[^()]*)\)"
@@ -108,7 +110,7 @@ def join_wrapped_lines(stanza):
         text = line.strip()
         previous = joined[-1] if joined else ""
         if (joined and 1 <= len(text.split()) <= 2 and len(text) <= 16 and len(previous.split()) >= 7
-                and not _ENDS_PHRASE.search(previous.rstrip())):
+                and not _ENDS_PHRASE.search(previous.rstrip()) and not stands_alone(text)):
             joined[-1] = previous.rstrip() + " " + text
         else:
             joined.append(line)
@@ -395,6 +397,13 @@ def _render_expansion(expansion, line_limit):
         marked = order.index(marked) if marked in order else None
     if marked is not None or chorus_index(source["stanzas"]) is not None:
         source["chorus"] = chorus_index(source["stanzas"], marked)
+    if expansion.get("hymn"):
+        stanzas = source["stanzas"]
+        if len(stanzas) == 1:
+            stanzas = split_repeated_chorus(stanzas[0])
+        return [{"section": expansion["section"], "source": source,
+                 **{key: value for key, value in slide.items() if value}}
+                for slide in hymn_slides(stanzas, source.get("chorus"))]
     return [{"section": expansion["section"], "lines": lines, "source": source,
              **({"repeated_lines": repeated} if repeated else {})}
             for lines, repeated in verse_slides(source["stanzas"], marked)]
@@ -477,6 +486,7 @@ def enrich_song_entries(plan, library, online=None):
             expansion = _new_expansion(match, section)
             blocks.append(expansion)
         _apply_excerpt(expansion, match, index)
+        expansion["hymn"] = expansion.get("hymn") or is_hymn(match["record"], section, lines)
         previous = expansion
         entry = {"entry_index": index, "status": "matched", "source_id": match["record"]["id"],
                  "match_basis": match["basis"], "origin": origin}
@@ -507,10 +517,14 @@ def enrich_song_entries(plan, library, online=None):
         source["entry_indices"] = block["entries"]
         sources.append(source)
         actual_lines = [line for slide in rendered
-                        for line in slide["lines"][:len(slide["lines"]) - slide.get("repeated_lines", 0)]]
+                        for position, line in enumerate(
+                            slide["lines"][:len(slide["lines"]) - slide.get("repeated_lines", 0)])
+                        if position not in slide.get("format_lines", []) + slide.get("repeat_lines", [])]
         actual = _lyric_tokens(actual_lines)
         expected = block["group"]["words"]
         original_lines = [line for stanza in block["record"]["slides"] for line in stanza]
+        if block.get("hymn"):
+            expected = _lyric_tokens(without_labels(original_lines))
         stored_notes = [note for line in original_lines if (note := _repeat_parts(line)[1])]
         text = "\n".join(actual_lines)
         checks.append({

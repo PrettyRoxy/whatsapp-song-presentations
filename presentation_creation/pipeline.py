@@ -119,7 +119,7 @@ def _env_path(name, default):
 
 
 KEYWORDS = ("song list", "praise and worship", "service")
-GENERATION_PROFILE = "library-song-expansion-v11-whole-lines"
+GENERATION_PROFILE = "library-song-expansion-v12-hymn-rules"
 # WhatsApp member mentions arrive as "@" plus a phone number or linked ID;
 # group-wide ones as @all / @everyone. WhatsApp also inserts invisible
 # zero-width characters around mentions, which models drop when copying text.
@@ -280,13 +280,15 @@ def generate_slide_content(message, previous_content=None, library=None, online_
     source = message
     prompt_input = message
     if previous_content is not None:
+        from song_processing.hymn_format import lyric_slides
+        previous_slides = lyric_slides(previous_content["slides"])
         previous_text = [previous_content["title"]]
-        for slide in previous_content["slides"]:
+        for slide in previous_slides:
             previous_text.extend([slide["section"], *slide["lines"]])
         source = "\n".join([*previous_text, message])
         prompt_input = json.dumps({
             "previous_presentation": {
-                "title": previous_content["title"], "slides": previous_content["slides"],
+                "title": previous_content["title"], "slides": previous_slides,
             },
             "new_message": message,
         }, ensure_ascii=False)

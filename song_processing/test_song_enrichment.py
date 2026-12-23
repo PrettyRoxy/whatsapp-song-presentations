@@ -35,7 +35,7 @@ class SongEnrichmentTests(unittest.TestCase):
             with self.subTest(posted=posted):
                 result = enrich_song_entries({"title": "", "songs": [{"section": "", "lines": [posted]}]}, library)
                 self.assertEqual(result["evaluation"]["entries"][0]["status"], "matched")
-                self.assertEqual(result["slides"][0]["lines"][0], "God sent His Son, they called Him Jesus")
+                self.assertEqual(result["slides"][0]["lines"][1], "God sent His Son, they called Him Jesus")
 
     def test_distinctive_opening_expands_entire_song_without_mutating_inputs(self):
         request = plan(("Praise", ["Silver lanterns guide our footsteps"]))
@@ -286,7 +286,7 @@ class VerseSlideTests(unittest.TestCase):
         verses = [["First verse a", "First verse b"], ["Chorus:", "Glory line one", "Glory line two"],
                   ["Second verse a", "Second verse b"], ["Third verse a"]]
         hymn = song("h", "Glory Hymn", verses)
-        result = enrich_song_entries(plan(("Hymn", ["First verse a", "First verse b"])), {"songs": [hymn]})
+        result = enrich_song_entries(plan(("Praise", ["First verse a", "First verse b"])), {"songs": [hymn]})
         refrain = verses[1]
         self.assertEqual([s["lines"] for s in result["slides"]],
                          [verses[0] + refrain, verses[2] + refrain, verses[3] + refrain])
@@ -297,7 +297,7 @@ class VerseSlideTests(unittest.TestCase):
     def test_verses_that_already_include_the_chorus_stay_as_stored(self):
         stanzas = [["God sent His Son they called Him Jesus", "Because He lives I face tomorrow"],
                    ["How sweet to hold a newborn baby", "Because He lives I face tomorrow"]]
-        result = enrich_song_entries(plan(("Hymn", ["God sent His Son they called Him Jesus"])),
+        result = enrich_song_entries(plan(("Praise", ["God sent His Son they called Him Jesus"])),
                                      {"songs": [song("bhl", "Because He Lives", stanzas)]})
         self.assertEqual([s["lines"] for s in result["slides"]], stanzas)
 
@@ -314,15 +314,19 @@ class VerseSlideTests(unittest.TestCase):
             "I'll see the lights of glory and I'll know", "He lives.",
             "And life is worth the living just because He lives!", "AMEN!",
             "Your name is a strong tower", "Jesus",
+            "He is the fairest of ten thousand to my soul", "AMEN",
+            "When the trumpet of the Lord shall sound", "(REFRAIN)",
         ]), [
             "An empty grave is there to prove my Savior lives.",
             "I'll see the lights of glory and I'll know He lives.",
             "And life is worth the living just because He lives!", "AMEN!",
             "Your name is a strong tower", "Jesus",
+            "He is the fairest of ten thousand to my soul", "AMEN",
+            "When the trumpet of the Lord shall sound", "(REFRAIN)",
         ])
         stanza = ["God sent His Son they called Him Jesus", "He came to love heal and forgive",
                   "An empty grave is there to prove my Savior", "lives."]
-        result = enrich_song_entries(plan(("Hymn", ["God sent His Son they called Him Jesus"])),
+        result = enrich_song_entries(plan(("Praise", ["God sent His Son they called Him Jesus"])),
                                      {"songs": [song("bhl", "Because He Lives", [stanza])]})
         self.assertEqual(result["slides"][0]["lines"],
                          stanza[:2] + ["An empty grave is there to prove my Savior lives."])

@@ -85,10 +85,10 @@ intake is hidden. Revoked sessions require manual pairing; offline delivery is n
 guaranteed. This unofficial connection may lead to WhatsApp account restrictions.
 
 Process folders:
-    app/whatsapp_group/          Pairing, selected-group and intake.
-    app/background_processing/   Durable queue, and Windows scheduled tasks.
+    app/whatsapp_group/          Pairing and selected-group intake.
+    app/background_processing/   Durable queue and Windows scheduled tasks.
     app/song_processing/         Source parsing, matching, and enrichment.
-    app/presentation_creation/   Main pipeline, Google publishing, and history.
+    app/presentation_creation/   Main pipeline, Google publishing and history.
     app/evaluation_reports/      Plain-language findings and PDF rendering.
     config/                       Hymn rules and the settings template.
     tests/                        All Python and Node tests.

@@ -127,6 +127,17 @@ class SongMemoryTests(unittest.TestCase):
         sync_memory([], self.drive, None, self.path, "root")
         self.assertEqual(len(SongMemory(self.drive, "root").songs), 1)
 
+    def test_retry_after_a_failed_save_keeps_every_verse(self):
+        verses = [["Lantern verse one a", "Lantern verse one b"], ["Lantern verse two a", "Lantern verse two b"]]
+        song = {"id": "memory:x", "sources": ["lantern"], "aliases": [], "title": "Lantern", "name": "Lantern",
+                "origin": "memory", "modified_time": "", "title_verified": True, "slides": verses}
+        self.path.write_text(json.dumps({"version": 2, "folder": "root", "pending": True, "decks": {},
+                                         "songs": [song]}), encoding="utf-8")
+        self.memory.remember({"id": "other", "title": "Other"}, FULL)
+        self.memory.save()
+        memory = sync_memory([], self.drive, None, self.path, "root")
+        self.assertIn(verses, [saved["slides"] for saved in memory.songs])
+
     def test_one_word_choir_edit_beats_original_and_stays_unique(self):
         content = expand(POSTED, [SOURCE])
         records = [{"presentation": {"id": "deck"}, "content": content}]

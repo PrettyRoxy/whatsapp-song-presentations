@@ -112,6 +112,8 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from app.rules import slide_rules
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -272,6 +274,19 @@ def _without_heading(plan, heading):
     return {**plan, "songs": songs}
 
 
+def has_songs(message, content):
+    """Whether a message is a song list: a song was found, or it is written like one."""
+    from app.song_processing.song_plan import is_song_heading
+
+    evaluation = content.get("evaluation") or {}
+    if evaluation.get("matched_count") or evaluation.get("ambiguous_count") or evaluation.get("conflict_count"):
+        return True
+    if any(warning.startswith("Online lyrics lookup failed") for warning in content.get("warnings", [])):
+        return True  # Not everything could be checked, so do not drop the message.
+    return "song list" in " ".join(message.casefold().split()) or any(
+        is_song_heading(line) for line in message.splitlines())
+
+
 def generate_slide_content(message, previous_content=None, library=None, online_lookup=None):
     """Arrange a new list or explicitly targeted update; preserve source wording.
 
@@ -399,7 +414,14 @@ def publish_message(message, args):
         if not matches_keywords(message) and previous is None:
             raise ValueError(
                 "No saved song set matches --set-name; supply its original heading.")
-        existing = history.find_source(set_name, message)
+        trash_old = slide_rules()["trash_unedited_old_decks"]
+
+        def current(record):
+            # An older revision's deck may be in the trash: only the latest one counts.
+            return record if record and (not trash_old or record["version"] == previous["version"]) else None
+
+        posted_before = history.find_source(set_name, message)
+        existing = current(posted_before)
         settings = {}
         if args.settings.is_file():
             settings = json.loads(args.settings.read_text(encoding="utf-8"))
@@ -443,10 +465,15 @@ def publish_message(message, args):
             ):
                 return {"status": "unchanged", **existing["presentation"], "version": existing["version"]}
         content = generate_slide_content(
-            message, previous["content"] if previous and not existing else None,
+            message, previous["content"] if previous and not posted_before else None,
             library=library, online_lookup=online_lookup,
         )
-        existing = history.find_content(set_name, content)
+        if (previous is None and slide_rules()["skip_messages_without_songs"]
+                and library is not None and not has_songs(message, content)):
+            raise ValueError(
+                "No deck made: the message has a trigger word but no songs were recognised. "
+                "If it is a song list, post it again starting with the words \"Song list\".")
+        existing = current(history.find_content(set_name, content))
         if existing:
             return {"status": "unchanged", **existing["presentation"], "version": existing["version"]}
         version = previous["version"] + 1 if previous else 1
@@ -471,7 +498,11 @@ def publish_message(message, args):
                 f"Presentation saved at {presentation['url']}, but local history could not be saved. "
                 "Do not rerun before repairing the history."
             ) from error
-        return {"status": "created", **presentation, "version": saved["version"]}
+        result = {"status": "created", **presentation, "version": saved["version"]}
+        if trash_old and previous:
+            result["old_decks_trashed"], result["old_decks_kept"] = publisher.trash_old_decks(
+                history.older_records(set_name, saved["version"]))
+        return result
 
 
 def main():

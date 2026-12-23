@@ -40,6 +40,13 @@ def _signature(lines):
     return "".join("".join(_NUMBER.sub("", line).split()) for line in lines)
 
 
+def is_song_heading(line):
+    """A numbered song, a hymn number, or a heading such as "Praise"."""
+    text = re.sub(r"[*_~:]", " ", line)
+    return bool(_NUMBER.match(text) or re.match(r"^\W*hymns?\b(?=.*\d)", text, re.IGNORECASE)
+                or _text(text).casefold() in _SECTIONS)
+
+
 def merge_split_songs(plan):
     """Rejoin one song that segmentation split across adjacent same-heading entries.
 

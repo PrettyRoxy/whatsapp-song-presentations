@@ -1,0 +1,27 @@
+# Rules for every deck. Edit a value here to change the decks made from the next song
+# list onward (after the change is merged and deployed). Rules just for hymns are in
+# hymn_rules.toml.
+#
+# Always true:
+# - Slides show lyrics only: no section names ("Praise", "Worship"), song titles or
+#   numbers. (Hymns also get Verse and Chorus headings.)
+# - Every verse starts a new slide, followed by the chorus. A verse is never split to
+#   save space, however long it is; its text gets smaller instead.
+# - Lyrics are never invented or reworded. Songs that can't be found keep the posted
+#   words, and the report says so.
+
+# Text size in points. Each slide gets the largest size at which its words fit.
+largest_text = 72
+smallest_text = 12
+
+# The report asks someone to check a slide with more rows of text than this.
+crowded_slide_rows = 24
+
+# Don't make a deck when a message has a trigger word but no songs: nothing matches the
+# library or online lyrics, and it has no numbered songs, hymn numbers, headings such as
+# "Praise", or the words "song list". The message is kept for review.
+skip_messages_without_songs = true
+
+# When a changed list makes a new deck, move that service's older decks and reports to
+# the Drive trash. A deck someone has edited is always kept, with its report.
+trash_unedited_old_decks = true

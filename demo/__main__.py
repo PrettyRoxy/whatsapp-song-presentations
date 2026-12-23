@@ -72,7 +72,7 @@ figure{{margin:0}}\
 display:flex;flex-direction:column;justify-content:center;text-align:center}}.slide small{{color:#f0b545}}
 .slide p{{margin:6px 0 0;line-height:1.2}}figcaption{{font-size:14px;color:#5e4c51;margin-top:6px}}</style></head>
 <body><h1>{escape(content["title"])}</h1>\
-<p>Drive folder: <b>{escape(folder)}</b> · {len(content["slides"])} slides, one per song</p>
+<p>Drive folder: <b>{escape(folder)}</b> · {len(content["slides"])} slides, one per verse</p>
 <div class="grid">{"".join(cards)}</div></body></html>"""
 
 

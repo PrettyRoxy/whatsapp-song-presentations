@@ -1,0 +1,23 @@
+# Rules for how hymns are laid out on the slides. Edit a value here to change every
+# hymn from the next song list onward (after the change is merged and deployed).
+#
+# A song counts as a hymn when its library file starts with a hymn number
+# ("#256- Because he lives", "644 onward christian soldier") or is named a hymn, or
+# when the WhatsApp message calls it one ("HYMN 256", or a "Hymns" section).
+#
+# Always true: every verse starts a new slide, the chorus follows every verse, and the
+# hymn's number and title are not shown. The words themselves are never changed.
+
+# Heading above each verse; {number} counts the verses. Use "" for no heading.
+verse_label = "Verse {number}"
+
+# Heading above each chorus. It replaces "(REFRAIN)", "Refrain:" and similar labels
+# typed in the library file. Use "" for no heading.
+chorus_label = "Chorus"
+
+# If a verse and its chorus together have more lines than this, the chorus goes on its
+# own slide right after the verse. Headings and Amen are not counted.
+max_lines_together = 10
+
+# Every hymn ends with this line, unless it already ends with Amen. Use "" to add nothing.
+closing_line = "Amen"

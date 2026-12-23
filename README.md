@@ -104,9 +104,11 @@ flowchart TD
 6. **Rendering.** Each verse goes on its own slide, followed by the chorus. A
    chorus stored once (labelled Chorus/Refrain, or repeated in online lyrics) is
    added to every verse slide; a song stored as one block is split after each
-   repeat of its chorus. The Slides API cannot shrink text on overflow, so the
-   font size is computed from the line count and the template box height
-   (minimum 12 pt; slides over 24 lines are flagged).
+   repeat of its chorus. The Slides API cannot autofit text, so each slide's
+   font size is computed to fill the template box: lines are wrapped to the box
+   width and stacked against its height, so a two-line chorus is large (up to
+   72 pt) and a long verse smaller (minimum 12 pt; slides over 24 lines are
+   flagged). The constants were fitted to the choir's own reference decks.
 7. **Publishing.** The deck and report go into a dated folder, using the date in
    the message heading or, failing that, the coming Sunday.
 

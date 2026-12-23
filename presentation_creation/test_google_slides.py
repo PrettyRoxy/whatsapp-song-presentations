@@ -270,20 +270,23 @@ class GoogleSlidesTests(unittest.TestCase):
             lyrics["shape"]["text"]["textElements"][0]["textRun"]["style"] = {
                 "fontSize": {"magnitude": font_pt, "unit": "PT"}}
 
-    def test_fit_font_size_shrinks_rounds_and_floors(self):
-        self.assertEqual(fit_font_size(4, 300, 28), 28)
-        self.assertEqual(fit_font_size(0, 300, 28), 28)
-        self.assertEqual(fit_font_size(10, None, 28), 28)
-        # 300 * 0.9 / (10 * 1.2) = 22.5
-        self.assertEqual(fit_font_size(10, 300, 28), 22.5)
-        # 300 * 0.9 / (11 * 1.2) = 20.45... -> 20.0
-        self.assertEqual(fit_font_size(11, 300, 28), 20.0)
-        self.assertEqual(fit_font_size(40, 300, 28), 12)
-        for lines in range(1, 30):
-            size = fit_font_size(lines, 400, 28)
-            self.assertLessEqual(size, 28)
+    def test_fit_font_size_fills_the_box_like_the_choir_decks(self):
+        self.assertIsNone(fit_font_size(["Line"], None))
+        self.assertIsNone(fit_font_size([], 300))
+        # Reference decks (683 x 321pt box): one short line ~72pt, 12 lines ~26pt.
+        self.assertEqual(fit_font_size(["You're worthy Lord 3x"], 321, 683), 72)
+        twelve = fit_font_size(["Almighty God, You are my all in all"] * 12, 321, 683)
+        self.assertTrue(20 <= twelve <= 28, twelve)
+        four = fit_font_size(["Thank you Jesus, Thank you my Lord"] * 4, 321, 683)
+        self.assertTrue(40 <= four <= 50, four)
+        # Long lines wrap, so they get smaller text than short ones.
+        self.assertLess(fit_font_size(["word " * 30] * 2, 321, 683), fit_font_size(["word"] * 2, 321, 683))
+        self.assertEqual(fit_font_size(["Line"] * 40, 300, 600), 12)
+        for count in range(1, 30):
+            size = fit_font_size(["Line"] * count, 400, 600)
+            self.assertLessEqual(size, 72)
             if size > 12:
-                self.assertLessEqual(lines * size * 1.2, 400 * 0.9)
+                self.assertLessEqual(count * size * 1.2, 400 - 14.4)
 
     def test_long_song_shrinks_only_its_own_lyrics_shape(self):
         self.lyrics_box(300 * 12700, font_pt=32)
@@ -292,27 +295,33 @@ class GoogleSlidesTests(unittest.TestCase):
         pages = self.state.decks[result["id"]]["slides"]
         lyric_ids = [page["pageElements"][0]["elementGroup"]["children"][0]["elementGroup"][
             "children"][0]["objectId"] for page in pages]
-        # 300 * 0.9 / (20 * 1.2) = 11.25 -> floored at 12pt; the one-line slide is untouched.
+        # (300 - 14.4) / (20 * 1.2) = 11.9 -> floored at 12pt; the one-line slide grows to 72pt.
         self.assertEqual(self.state.text_styles, [{
-            "objectId": lyric_ids[0], "textRange": {"type": "ALL"},
-            "style": {"fontSize": {"magnitude": 12, "unit": "PT"}}, "fields": "fontSize",
-        }])
+            "objectId": lyric_id, "textRange": {"type": "ALL"},
+            "style": {"fontSize": {"magnitude": size, "unit": "PT"}}, "fields": "fontSize",
+        } for lyric_id, size in zip(lyric_ids, (12.0, 72.0), strict=True)])
 
     def test_box_height_uses_points_scale_and_default_font(self):
         self.lyrics_box(150, unit="PT", scale_y=2)
         self.content["slides"][0]["lines"] = [f"Line {i}" for i in range(10)]
         self.content.update({"warnings": [], "evaluation": {}, "sources": []})
         result = self.publish()
-        # 300pt box, default 28pt base: 300 * 0.9 / 12 = 22.5.
+        # 300pt box: (300 - 14.4) / (10 * 1.2) = 23.8 -> 23.5pt; the short slide grows to 72pt.
         self.assertEqual([style["style"]["fontSize"]["magnitude"] for style in self.state.text_styles],
-                         [22.5])
+                         [23.5, 72.0])
         self.assertIn("report_id", result)
 
-    def test_short_songs_and_unknown_box_send_no_font_requests(self):
-        self.publish()
-        self.lyrics_box(300 * 12700)
+    def test_unknown_box_sends_no_font_requests_and_short_slides_grow(self):
         self.publish()
         self.assertEqual(self.state.text_styles, [])
+        self.lyrics_box(300 * 12700)
+        self.publish()
+        self.assertEqual([style["style"]["fontSize"]["magnitude"] for style in self.state.text_styles],
+                         [72.0, 72.0])
+        self.state.text_styles.clear()
+        self.lyrics_box(300 * 12700, font_pt=72)
+        self.publish()
+        self.assertEqual(self.state.text_styles, [])  # already the fitted size
 
     def test_font_update_failure_still_cleans_up(self):
         self.lyrics_box(100 * 12700)

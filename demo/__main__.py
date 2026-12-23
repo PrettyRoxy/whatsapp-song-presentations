@@ -28,8 +28,8 @@ from presentation_creation.google_slides import fit_font_size  # noqa: E402
 from presentation_creation.service_date import service_folder_name  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-# A typical 16:9 template lyric box: about 300pt tall with 32pt text.
-BOX_HEIGHT_PT, BASE_FONT_PT = 300.0, 32.0
+# A typical 16:9 template lyric box (720 x 405pt slide).
+BOX_HEIGHT_PT, BOX_WIDTH_PT = 321.0, 683.0
 
 
 def _recorded_gemini():
@@ -52,7 +52,7 @@ def _recorded_gemini():
 def _preview(content, folder):
     cards = []
     for number, slide in enumerate(content["slides"], 1):
-        size = fit_font_size(len(slide["lines"]), BOX_HEIGHT_PT, BASE_FONT_PT)
+        size = fit_font_size(slide["lines"], BOX_HEIGHT_PT, BOX_WIDTH_PT)
         # Scale points to the preview card (a 720pt-wide slide drawn 480px wide).
         px = size * 480 / 720
         lines = "<br>".join(escape(line) for line in slide["lines"])

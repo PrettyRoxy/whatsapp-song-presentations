@@ -115,19 +115,31 @@ def connect_google(credentials_path, token_path):
 
 DEFAULT_FONT_PT = 28.0
 MIN_FONT_PT = 12.0
+MAX_FONT_PT = 72.0  # The choir's own decks show one or two short lines at 60-76pt.
+# A line of n characters at size f is about n * CHAR_WIDTH * f wide (fitted to the
+# choir's reference decks, bold and centred), and each row takes f * LINE_SPACING
+# (measured on the template's font; tighter spacing ran text off the slide).
+CHAR_WIDTH = 0.48
 LINE_SPACING = 1.2
-USABLE_HEIGHT = 0.9  # Leave ~10% of the box for text insets.
+INSET_PT = 7.2  # Slides' default text inset on each side.
 EMU_PER_PT = 12700
 
 
-def fit_font_size(line_count, box_height_pt, base_pt=DEFAULT_FONT_PT):
-    """Largest size <= base_pt (0.5pt steps, >= 12pt) fitting line_count lines in the box."""
-    if line_count <= 0 or not box_height_pt or box_height_pt <= 0:
-        return base_pt
-    limit = box_height_pt * USABLE_HEIGHT / (line_count * LINE_SPACING)
-    if limit >= base_pt:
-        return base_pt
-    return max(MIN_FONT_PT, math.floor(limit * 2) / 2)
+def fit_font_size(lines, box_height_pt, box_width_pt=None):
+    """Largest size (0.5pt steps, 12-72pt) at which the lines, wrapped to the box
+    width, fill the box height without overflowing; None when the box is unknown."""
+    if not lines or not box_height_pt or box_height_pt <= 0:
+        return None
+    height = box_height_pt - 2 * INSET_PT
+    width = box_width_pt - 2 * INSET_PT if box_width_pt else None
+    size = MAX_FONT_PT
+    while size > MIN_FONT_PT:
+        rows = sum(max(1, math.ceil(len(line) * CHAR_WIDTH * size / width)) if width else 1
+                   for line in lines)
+        if rows * size * LINE_SPACING <= height:
+            return size
+        size -= 0.5
+    return MIN_FONT_PT
 
 
 def _shapes(elements):
@@ -149,8 +161,8 @@ def _shape_texts(elements):
         yield _text_of(element)
 
 
-def _box_height_pt(element):
-    height = element.get("size", {}).get("height", {})
+def _box_height_pt(element, axis="height"):
+    height = element.get("size", {}).get(axis, {})
     magnitude = height.get("magnitude")
     if not magnitude:
         return None
@@ -161,7 +173,7 @@ def _box_height_pt(element):
         points = magnitude
     else:
         return None
-    scale = element.get("transform", {}).get("scaleY", 1)
+    scale = element.get("transform", {}).get("scaleY" if axis == "height" else "scaleX", 1)
     return points * (scale if scale else 1)
 
 
@@ -174,12 +186,12 @@ def _base_font_pt(element):
 
 
 def _lyrics_box(presentation):
-    """Return (box height in pt or None, base font pt) of the {{LYRICS}} shape."""
+    """Return (box height in pt or None, box width in pt or None, base font pt) of the {{LYRICS}} shape."""
     for page in presentation.get("slides", []):
         for element in _shapes(page.get("pageElements", [])):
             if "{{LYRICS}}" in _text_of(element):
-                return _box_height_pt(element), _base_font_pt(element)
-    return None, DEFAULT_FONT_PT
+                return _box_height_pt(element), _box_height_pt(element, "width"), _base_font_pt(element)
+    return None, None, DEFAULT_FONT_PT
 
 
 def _lyrics_page(presentation):
@@ -255,7 +267,7 @@ class GoogleSlidesPublisher:
             copy_id = copied["id"]
             presentation = self.slides.presentations().get(presentationId=copy_id).execute()
             lyrics_id = _lyrics_page(presentation)
-            box_height, base_font = _lyrics_box(presentation)
+            box_height, box_width, base_font = _lyrics_box(presentation)
             requests = []
             new_pages = []
             # Duplicates are inserted after the reference; reverse creation keeps
@@ -292,11 +304,12 @@ class GoogleSlidesPublisher:
             if box_height or "evaluation" in content:
                 saved = self.slides.presentations().get(presentationId=copy_id).execute()
             if box_height:
-                # Slides API cannot enable shrink-on-overflow; size long songs explicitly.
+                # Slides API cannot autofit text: size each slide to fill its box,
+                # larger for a few lines and smaller for a long verse.
                 font_requests = []
                 for page, slide in zip(saved.get("slides", []), content["slides"], strict=False):
-                    size = fit_font_size(len(slide["lines"]), box_height, base_font)
-                    if size >= base_font:
+                    size = fit_font_size(slide["lines"], box_height, box_width)
+                    if size is None or size == base_font:
                         continue
                     expected_text = " ".join("\n".join(slide["lines"]).split())
                     target = next((element for element in _shapes(page.get("pageElements", []))

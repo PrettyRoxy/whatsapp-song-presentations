@@ -329,6 +329,15 @@ class VerseSlideTests(unittest.TestCase):
         for key in ("source_fidelity", "completeness", "order_preserved"):
             self.assertTrue(result["evaluation"][key], key)
 
+    def test_long_lines_that_fit_are_not_flagged_but_dense_slides_are(self):
+        def risks(lines):
+            return enrich_song_entries(plan(("Praise", lines)), {"songs": []})["evaluation"]["readability_risks"]
+        line = "And life is worth the living just because He lives"
+        self.assertGreater(len(line), 44)
+        self.assertEqual(risks([f"{n} {line}" for n in "abcdefgh"]), [])
+        dense = risks([f"{n} {line} {line}" for n in "abcdefghi"])
+        self.assertEqual((dense[0]["line_count"], dense[0]["row_count"]), (9, 27))
+
     def test_online_chorus_marker_is_honoured(self):
         self.assertEqual(verse_slides([["v1"], ["c1"], ["v2"]], marked=1),
                          [(["v1", "c1"], 0), (["v2", "c1"], 1)])

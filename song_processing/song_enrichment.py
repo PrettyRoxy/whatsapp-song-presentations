@@ -11,6 +11,7 @@ Source stanza boundaries inspire layout; this module never changes theme/font.
 import re
 import unicodedata
 from collections import Counter
+from math import ceil
 from statistics import median_low
 
 _WORD = re.compile(r"(?:[^\W_]|[\u0300-\u036f])+(?:['’ʼ](?:[^\W_]|[\u0300-\u036f])+)*", re.UNICODE)
@@ -26,6 +27,7 @@ _INSTRUCTION = re.compile(
 )
 # Each verse (with its chorus) is one slide. Beyond this many lines the fitted text gets small.
 LONG_SONG_LINES = 24
+ROW_CHARS = 44  # Roughly one row of comfortably large text.
 _CHORUS_LABEL = re.compile(r"^\s*[\[(]?\s*(?:chorus|refrain|ch)\b", re.IGNORECASE)
 # A single stored block this long is split into verses when its chorus repeats.
 _SPLIT_MIN_LINES = 10
@@ -521,14 +523,14 @@ def enrich_song_entries(plan, library, online=None):
 
     risks = []
     for index, slide in enumerate(slides):
-        long_lines = [i for i, line in enumerate(slide["lines"]) if len(line) > 44]
-        # One slide per song: the publisher shrinks the font to fit, so only very
-        # long songs (small text) or unbreakable lines need a readability check.
-        if len(slide["lines"]) > LONG_SONG_LINES or long_lines:
-            risks.append({"slide_index": index, "line_count": len(slide["lines"]),
-                          "long_line_indices": long_lines,
-                          "unbreakable_tokens": [word for line in slide["lines"] for word in line.split()
-                                                 if len(word) > 44],
+        # The publisher sizes text to fit and Slides wraps long lines, so a long line
+        # alone is fine: flag only slides with so many wrapped rows that the text gets
+        # small, or a word too long to wrap.
+        rows = sum(max(1, ceil(len(line) / ROW_CHARS)) for line in slide["lines"])
+        unbreakable = [word for line in slide["lines"] for word in line.split() if len(word) > ROW_CHARS]
+        if rows > LONG_SONG_LINES or unbreakable:
+            risks.append({"slide_index": index, "line_count": len(slide["lines"]), "row_count": rows,
+                          "unbreakable_tokens": unbreakable,
                           "max_line_length": max((len(line) for line in slide["lines"]), default=0)})
     evaluation = {
         "scope": "Fidelity to imported library files, not independent lyric accuracy",
@@ -549,7 +551,8 @@ def enrich_song_entries(plan, library, online=None):
            ("source_fidelity", "completeness", "order_preserved", "repeats_preserved")):
         warnings.append("Deterministic source/repetition checks need review; consult the per-entry evaluation.")
     if risks:
-        warnings.append(f"Readability review: {len(risks)} slide(s) exceed six lines or approximately 44 characters "
-                        "per line; this heuristic is not render/OCR proof and the template theme is unchanged.")
+        warnings.append(f"Readability review: {len(risks)} slide(s) exceed {LONG_SONG_LINES} wrapped rows or "
+                        "contain a word too long to wrap; "
+                        "this heuristic is not render/OCR proof and the template theme is unchanged.")
     return {"title": plan.get("title", "Song List"), "slides": slides, "warnings": warnings,
             "evaluation": evaluation, "sources": sources}

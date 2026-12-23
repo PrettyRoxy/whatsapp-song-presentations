@@ -7,8 +7,8 @@
 #   pair     link WhatsApp (prints a QR in the logs/terminal)
 #   groups | select GROUP_ID | status   WhatsApp helpers
 #   keywords [add|remove WORD...] | backfill   trigger words; adding one looks back through the group
-#   queue ARGS...  pass-through to background_processing.unattended (status, retry, enqueue)
-#   publish ARGS... pass-through to presentation_creation.pipeline
+#   queue ARGS...  pass-through to app.background_processing.unattended (status, retry, enqueue)
+#   publish ARGS... pass-through to app.presentation_creation.pipeline
 set -euo pipefail
 cd /app
 DATA="${SONG_DATA_DIR:-/data}"
@@ -62,15 +62,15 @@ esac
 case "$cmd" in
   all)
     trap 'trap - TERM INT; kill 0' TERM INT
-    supervise worker python -m background_processing.unattended run &
-    supervise listener python -m whatsapp_group.whatsapp_runner run &
+    supervise worker python -m app.background_processing.unattended run &
+    supervise listener python -m app.whatsapp_group.whatsapp_runner run &
     wait ;;
-  worker)   exec python -m background_processing.unattended run ;;
-  listener) exec python -m whatsapp_group.whatsapp_runner run ;;
-  pair|groups|status) exec python -m whatsapp_group.whatsapp_runner "$cmd" ;;
-  select)   exec python -m whatsapp_group.whatsapp_runner select "$@" ;;
-  keywords|backfill) exec python -m whatsapp_group.whatsapp_runner "$cmd" "$@" ;;
-  queue)    exec python -m background_processing.unattended "$@" ;;
-  publish)  exec python -m presentation_creation.pipeline "$@" ;;
+  worker)   exec python -m app.background_processing.unattended run ;;
+  listener) exec python -m app.whatsapp_group.whatsapp_runner run ;;
+  pair|groups|status) exec python -m app.whatsapp_group.whatsapp_runner "$cmd" ;;
+  select)   exec python -m app.whatsapp_group.whatsapp_runner select "$@" ;;
+  keywords|backfill) exec python -m app.whatsapp_group.whatsapp_runner "$cmd" "$@" ;;
+  queue)    exec python -m app.background_processing.unattended "$@" ;;
+  publish)  exec python -m app.presentation_creation.pipeline "$@" ;;
   *)        exec "$cmd" "$@" ;;
 esac

@@ -13,8 +13,7 @@ extend-exclude = ["node_modules", "runtime", "data", "demo_output"]
 select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.coverage.run]
-source = ["background_processing", "evaluation_reports", "presentation_creation", "song_processing", "whatsapp_group", "demo"]
-omit = ["*/test_*.py"]
+source = ["app", "demo"]
 
 [tool.coverage.report]
 show_missing = false

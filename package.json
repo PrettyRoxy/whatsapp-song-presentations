@@ -5,7 +5,7 @@
   "description": "Receive selected WhatsApp group song lists into the local presentation queue",
   "engines": { "node": ">=22.12" },
   "scripts": {
-    "test": "node --test whatsapp_group/test_whatsapp_listener.cjs"
+    "test": "node --test tests/test_whatsapp_listener.cjs"
   },
   "dependencies": {
     "qrcode": "1.5.4",

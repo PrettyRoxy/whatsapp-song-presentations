@@ -21,11 +21,11 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from evaluation_reports.evaluation_pdf import render_report_pdf  # noqa: E402
-from evaluation_reports.evaluation_report import build_report  # noqa: E402
-from presentation_creation import pipeline  # noqa: E402
-from presentation_creation.google_slides import fit_font_size  # noqa: E402
-from presentation_creation.service_date import service_folder_name  # noqa: E402
+from app.evaluation_reports.evaluation_pdf import render_report_pdf  # noqa: E402
+from app.evaluation_reports.evaluation_report import build_report  # noqa: E402
+from app.presentation_creation import pipeline  # noqa: E402
+from app.presentation_creation.google_slides import fit_font_size  # noqa: E402
+from app.presentation_creation.service_date import service_folder_name  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 # A typical 16:9 template lyric box (720 x 405pt slide).

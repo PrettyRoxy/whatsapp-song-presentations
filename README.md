@@ -173,11 +173,13 @@ never a message to the group. Results are delivered through Drive instead.
 
 | Path | Responsibility |
 |---|---|
-| `whatsapp_group/` | Linked-device pairing, group selection, receive-only intake |
-| `background_processing/` | Durable SQLite queue, worker, Windows scheduled tasks |
-| `song_processing/` | Song segmentation checks, split-song merging, `.pptx`/`.pro` library import, matching and expansion, online lyrics lookup, learning from corrected decks |
-| `presentation_creation/` | Main pipeline, Google Slides publishing and font fitting, service date, revision history |
-| `evaluation_reports/` | Plain-language findings and PDF rendering |
+| `app/whatsapp_group/` | Linked-device pairing, group selection, receive-only intake |
+| `app/background_processing/` | Durable SQLite queue, worker, Windows scheduled tasks |
+| `app/song_processing/` | Song segmentation checks, split-song merging, `.pptx`/`.pro` library import, matching and expansion, online lyrics lookup, learning from corrected decks |
+| `app/presentation_creation/` | Main pipeline, Google Slides publishing and font fitting, service date, revision history |
+| `app/evaluation_reports/` | Plain-language findings and PDF rendering |
+| `config/` | Files you edit: `hymn_rules.toml` (hymn layout rules) and `google_settings.example.json` (settings template) |
+| `tests/` | All Python and Node tests |
 | `demo/` | Offline demo with sample message, sample library and recorded Gemini reply |
 | `deploy/` | Container entrypoint, Azure provisioning and redeploy scripts, cloud guide |
 | `docs/` | Non-technical walkthrough and screenshots |
@@ -185,8 +187,8 @@ never a message to the group. Results are delivered through Drive instead.
 ## Testing and CI
 
 ```bash
-python -m unittest discover     # ~150 Python tests
-npm test                        # 12 Node tests for the listener
+python -m unittest discover     # 184 Python tests
+npm test                        # 13 Node tests for the listener
 ruff check .
 ```
 
@@ -221,30 +223,30 @@ npm ci
 1. Save the Desktop OAuth client as `credentials.json`.
 2. Convert your slide design to Google Slides. In a copy, put `{{LYRICS}}` in
    the lyric text box of exactly one slide (optional: `{{SECTION}}`, `{{TITLE}}`).
-3. Copy `google_settings.example.json` to `google_settings.json` and fill in the
-   template, output folder and library folder IDs. `"online_lyrics": false`
+3. Copy `config/google_settings.example.json` to `google_settings.json` in the
+   project root and fill in the template, output folder and library folder IDs. `"online_lyrics": false`
    turns off the online lyrics lookup.
 4. First publish (opens Google sign-in once and creates `token.json`):
-   `.\.venv\Scripts\python.exe -m presentation_creation.pipeline --message-file .\message.txt --publish`
-5. WhatsApp intake (optional): run `whatsapp_group.whatsapp_runner` with `pair`,
+   `.\.venv\Scripts\python.exe -m app.presentation_creation.pipeline --message-file .\message.txt --publish`
+5. WhatsApp intake (optional): run `app.whatsapp_group.whatsapp_runner` with `pair`,
    then `groups`, then `select <GROUP_ID>`.
-6. Background tasks: `.\background_processing\windows_runner.ps1 -Action Install`
+6. Background tasks: `.\app\background_processing\windows_runner.ps1 -Action Install`
    and the same with `-Component WhatsApp`.
 
 **Everyday use.** Post a list containing "song list", "praise and worship" or "service"
 with a unique first line such as `Sunday 13 December Song List`; reusing a
 heading is treated as an update. Check progress with
-`python -m background_processing.unattended status` and
-`python -m whatsapp_group.whatsapp_runner status`. A job in `review` may already
+`python -m app.background_processing.unattended status` and
+`python -m app.whatsapp_group.whatsapp_runner status`. A job in `review` may already
 have produced output; check Drive before running
 `retry <id> --acknowledge-duplicate-risk`.
 
-**Hymn rules.** [hymn_rules.toml](hymn_rules.toml) holds the written rules for hymn
+**Hymn rules.** [config/hymn_rules.toml](config/hymn_rules.toml) holds the written rules for hymn
 slides: the "Verse 1" and "Chorus" headings, when a long chorus moves to its own slide,
 and the closing "Amen". They apply to numbered hymn files and to songs the message calls
 a hymn. Edit a value there to change every hymn; the lyrics themselves never change.
 
-**Trigger words.** `python -m whatsapp_group.whatsapp_runner keywords` lists them;
+**Trigger words.** `python -m app.whatsapp_group.whatsapp_runner keywords` lists them;
 `keywords add WORD` adds one and asks the running listener to look back through
 the selected group (up to 1000 recent messages, only those posted since the
 group was selected). Matches are queued and anything already queued is skipped,

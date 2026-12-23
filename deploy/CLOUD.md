@@ -36,8 +36,8 @@ ssh -i ~/.ssh/songs_key azureuser@<IP> 'cloud-init status --wait && test -f /var
 Do the Google sign-in locally first (it needs a browser). Then, in PowerShell:
 
 ```powershell
-.\background_processing\windows_runner.ps1 -Action Stop
-.\background_processing\windows_runner.ps1 -Component WhatsApp -Action Stop
+.\app\background_processing\windows_runner.ps1 -Action Stop
+.\app\background_processing\windows_runner.ps1 -Component WhatsApp -Action Stop
 # Fold SQLite WAL files into the main DBs, or the copies miss recent rows:
 foreach ($db in 'runtime\inbox.sqlite3', 'presentation_history.sqlite3') {
   if (Test-Path $db) { .\.venv\Scripts\python.exe -c "import sqlite3,sys; sqlite3.connect(sys.argv[1]).execute('PRAGMA wal_checkpoint(TRUNCATE)')" $db }
@@ -100,8 +100,8 @@ cat data/runtime/whatsapp/health.json                              # expect "sta
 Then remove the Windows tasks so two listeners never share one account:
 
 ```powershell
-.\background_processing\windows_runner.ps1 -Action Uninstall
-.\background_processing\windows_runner.ps1 -Component WhatsApp -Action Uninstall
+.\app\background_processing\windows_runner.ps1 -Action Uninstall
+.\app\background_processing\windows_runner.ps1 -Component WhatsApp -Action Uninstall
 ```
 
 ## Everyday commands (on the server, in `~/songs`)

@@ -1,0 +1,398 @@
+import copy
+import unittest
+
+from app.song_processing.song_enrichment import (
+    enrich_song_entries,
+    join_wrapped_lines,
+    split_repeated_chorus,
+    verse_slides,
+)
+
+
+def song(identifier, title, slides):
+    return {"id": identifier, "name": title + ".pro", "title": title,
+            "modified_time": "2026-11-01T00:00:00Z", "slides": slides}
+
+
+def plan(*entries):
+    return {"title": "Sunday songs", "songs": [
+        {"section": section, "lines": lines} for section, lines in entries
+    ]}
+
+
+def lyrics(content):
+    return [line for slide in content["slides"] for line in slide["lines"]]
+
+
+class SongEnrichmentTests(unittest.TestCase):
+    def setUp(self):
+        self.original = song("river", "Lantern River", [
+            ["Silver lanterns guide our footsteps", "Through the quiet cedar valley"],
+            ["Morning paints the distant hillside", "We will carry hope together"],
+        ])
+        self.library = {"songs": [self.original], "warnings": [], "fingerprint": "fixture"}
+
+    def test_hymn_number_label_before_a_title_still_matches(self):
+        library = {"fingerprint": "t", "songs": [{
+            "id": "h256", "name": "#256- Because he lives.pptx", "title": "Because he lives",
+            "slides": [["God sent His Son, they called Him Jesus"], ["Because He lives, I can face tomorrow"]]}]}
+        for posted in ("*HYMN* {*256*} - BECAUSE HE LIVES", "Hymn No. 256: Because He Lives", "256 Because he lives"):
+            with self.subTest(posted=posted):
+                result = enrich_song_entries({"title": "", "songs": [{"section": "", "lines": [posted]}]}, library)
+                self.assertEqual(result["evaluation"]["entries"][0]["status"], "matched")
+                self.assertEqual(result["slides"][0]["lines"][1], "God sent His Son, they called Him Jesus")
+
+    def test_distinctive_opening_expands_entire_song_without_mutating_inputs(self):
+        request = plan(("Praise", ["Silver lanterns guide our footsteps"]))
+        before = copy.deepcopy((request, self.library))
+        result = enrich_song_entries(request, self.library)
+        self.assertEqual(lyrics(result), [
+            "Silver lanterns guide our footsteps", "Through the quiet cedar valley",
+            "Morning paints the distant hillside", "We will carry hope together",
+        ])
+        self.assertEqual([s["lines"] for s in result["slides"]], self.original["slides"])
+        self.assertEqual(result["sources"][0]["id"], "river")
+        self.assertEqual(result["slides"][0]["source"]["slide_indices"], [0, 1])
+        self.assertEqual((request, self.library), before)
+        self.assertTrue(result["evaluation"]["completeness"])
+        self.assertTrue(result["evaluation"]["source_fidelity"])
+        self.assertEqual(result["evaluation"]["unresolved_entries"], [])
+
+    def test_numbered_chorus_excerpt_retrieves_all_stored_verses(self):
+        result = enrich_song_entries(
+            plan(("Praise", ["2)Morning paints the distant hillside"])), self.library,
+        )
+        self.assertEqual(lyrics(result), [
+            "Silver lanterns guide our footsteps", "Through the quiet cedar valley",
+            "Morning paints the distant hillside", "We will carry hope together",
+        ])
+        self.assertEqual(result["sources"][0]["id"], "river")
+        self.assertEqual(result["evaluation"]["unresolved_entries"], [])
+
+    def test_versions_with_same_opening_remain_unresolved(self):
+        alternate = song("other", "Another River", [
+            ["Silver lanterns guide our footsteps"], ["A different ending waits beyond us"],
+        ])
+        result = enrich_song_entries(
+            plan(("Praise", ["Silver lanterns guide our footsteps"])),
+            {"songs": [self.original, alternate]},
+        )
+        self.assertEqual(lyrics(result), ["Silver lanterns guide our footsteps"])
+        self.assertEqual(result["sources"], [])
+        self.assertEqual(result["evaluation"]["unresolved_entries"], [0])
+        self.assertIn("ambiguous", " ".join(result["warnings"]).lower())
+
+    def test_duplicate_files_with_identical_full_lyrics_are_one_version(self):
+        duplicate = song("copy", "River Copy", copy.deepcopy(self.original["slides"]))
+        result = enrich_song_entries(
+            plan(("Praise", ["Silver lanterns guide our footsteps"])),
+            {"songs": [self.original, duplicate]},
+        )
+        self.assertEqual(lyrics(result)[-1], "We will carry hope together")
+        self.assertEqual(result["evaluation"]["unresolved_entries"], [])
+
+    def test_exact_title_selects_version_and_duplicate_record(self):
+        alternative = song("other", "Forest Road", [
+            ["Silver lanterns guide our footsteps"], ["Another ending crosses the meadow"],
+        ])
+        duplicate = song("preferred", "Lantern River", copy.deepcopy(self.original["slides"]))
+        result = enrich_song_entries(
+            plan(("Praise", ["Lantern River", "Silver lanterns guide our footsteps"])),
+            {"songs": [alternative, song("copy", "River Copy", self.original["slides"]), duplicate]},
+        )
+        self.assertEqual(result["sources"][0]["id"], "preferred")
+        self.assertIn("title", result["sources"][0]["match_basis"])
+        self.assertEqual(lyrics(result)[-1], "We will carry hope together")
+
+    def test_generic_short_snippet_is_saved_not_arbitrarily_expanded(self):
+        result = enrich_song_entries(
+            plan(("Worship", ["You are good"])),
+            {"songs": [song("generic", "Good", [["You are good"], ["Additional stored words"]])]},
+        )
+        self.assertEqual(lyrics(result), ["You are good"])
+        self.assertEqual(result["evaluation"]["unresolved_entries"], [0])
+        self.assertTrue(result["warnings"])
+
+    def test_conflicting_supplied_line_preserves_every_supplied_word(self):
+        supplied = ["Silver lanterns guide our footsteps", "We take the unexpected highway"]
+        result = enrich_song_entries(plan(("Praise", supplied)), self.library)
+        self.assertEqual(lyrics(result), supplied)
+        self.assertEqual(result["sources"], [])
+        self.assertIn("conflict", " ".join(result["warnings"]).lower())
+
+    def test_unicode_punctuation_and_case_match_without_rewriting_user_words(self):
+        stored = song("unicode", "Cedar Evening", [[
+            "Café lanterns brighten our neighbour’s doorway",
+            "Beyond the moonlit garden, we gather",
+        ], ["The final stanza remains in place"]])
+        supplied = "CAFE\u0301 lanterns brighten our neighbour's doorway!"
+        result = enrich_song_entries(plan(("Worship", [supplied])), {"songs": [stored]})
+        self.assertEqual(lyrics(result)[0], supplied)
+        self.assertEqual(lyrics(result)[-1], "The final stanza remains in place")
+        self.assertTrue(result["evaluation"]["source_fidelity"])
+
+    def test_repeat_annotations_survive_without_multiplying_slides(self):
+        result = enrich_song_entries(plan(("Praise", [
+            "Silver lanterns guide our footsteps (3x)", "Repeat chorus twice",
+        ])), self.library)
+        self.assertEqual(len(result["slides"]), len(self.original["slides"]))
+        self.assertEqual(lyrics(result)[:2], [
+            "Silver lanterns guide our footsteps (3x)", "Repeat chorus twice",
+        ])
+        self.assertTrue(result["evaluation"]["repeats_preserved"])
+        self.assertTrue(result["evaluation"]["source_fidelity"])
+
+    def test_adjacent_continuation_reuses_song_but_other_section_is_separate(self):
+        result = enrich_song_entries(plan(
+            ("Praise", ["Silver lanterns guide our footsteps"]),
+            ("Praise", ["Morning paints the distant hillside (2x)"]),
+            ("Worship", ["Silver lanterns guide our footsteps"]),
+        ), self.library)
+        self.assertEqual([slide["section"] for slide in result["slides"]],
+                         ["Praise", "Praise", "Worship", "Worship"])
+        self.assertEqual(lyrics(result).count("We will carry hope together"), 2)
+        self.assertIn("Morning paints the distant hillside (2x)", lyrics(result))
+        self.assertTrue(result["evaluation"]["order_preserved"])
+        self.assertTrue(result["evaluation"]["repeats_preserved"])
+
+
+    def test_existing_library_repeat_instructions_are_not_lost(self):
+        stored = song("repeat", "Lantern Chorus", [[
+            "Silver lanterns guide our footsteps (2x)", "Repeat chorus twice",
+        ], ["We will carry hope together"]])
+        result = enrich_song_entries(
+            plan(("Praise", ["Silver lanterns guide our footsteps"])), {"songs": [stored]},
+        )
+        self.assertIn("Silver lanterns guide our footsteps (2x)", lyrics(result))
+        self.assertIn("Repeat chorus twice", lyrics(result))
+        self.assertTrue(result["evaluation"]["repeats_preserved"])
+
+
+    def test_dense_song_keeps_all_lyrics_on_one_slide(self):
+        lines = [
+            "Silver lanterns guide our footsteps", "Through the quiet cedar valley",
+            "Morning paints the distant hillside", "We will carry hope together",
+            "Stars illuminate the narrow pathway", "Gentle rivers cross the meadow",
+            "Golden branches shelter our gathering", "Patient mountains frame the sunrise",
+        ]
+        result = enrich_song_entries(
+            plan(("Praise", [lines[0]])),
+            {"songs": [song("dense", "Valley Paths", [lines])]},
+        )
+        self.assertEqual(lyrics(result), lines)
+        self.assertEqual(len(result["slides"]), 1)
+        self.assertEqual(result["evaluation"]["readability_risks"], [])
+        self.assertTrue(result["evaluation"]["completeness"])
+
+    def test_wrapping_keeps_words_and_warns_on_an_unbreakable_token(self):
+        token = "L" * 60
+        stored = song("wide", "Lantern Horizon", [[
+            "Silver lanterns guide our footsteps across the quiet cedar valley",
+            token,
+        ]])
+        result = enrich_song_entries(
+            plan(("Praise", ["Silver lanterns guide our footsteps"])), {"songs": [stored]},
+        )
+        self.assertEqual(" ".join(lyrics(result)[:-1]),
+                         "Silver lanterns guide our footsteps across the quiet cedar valley")
+        self.assertEqual(lyrics(result)[-1], token)
+        self.assertTrue(result["evaluation"]["completeness"])
+        self.assertEqual(result["evaluation"]["readability_risks"][0]["unbreakable_tokens"], [token])
+        self.assertTrue(result["evaluation"]["needs_review"])
+
+    def test_unknown_song_between_matches_is_not_reordered_or_discarded(self):
+        result = enrich_song_entries(plan(
+            ("Praise", ["Silver lanterns guide our footsteps"]),
+            ("Praise", ["Uncatalogued melody stays exactly here"]),
+            ("Praise", ["Silver lanterns guide our footsteps"]),
+        ), self.library)
+        self.assertEqual(lyrics(result)[4], "Uncatalogued melody stays exactly here")
+        self.assertEqual(lyrics(result)[5], "Silver lanterns guide our footsteps")
+        self.assertEqual(result["evaluation"]["matched_count"], 2)
+        self.assertEqual(result["evaluation"]["unmatched_count"], 1)
+        self.assertEqual(result["evaluation"]["unresolved_entries"], [1])
+
+    def test_missing_source_and_long_lines_are_visible_in_evaluation(self):
+        supplied = "L" * 60
+        result = enrich_song_entries(plan(("Worship", [supplied])),
+                                     {"songs": [], "warnings": ["One file could not be read"]})
+        self.assertEqual(lyrics(result), [supplied])
+        self.assertIn("One file could not be read", result["warnings"])
+        self.assertEqual(result["evaluation"]["unresolved_entries"], [0])
+        self.assertFalse(result["evaluation"]["complete"])
+        self.assertEqual(result["evaluation"]["readability_risks"][0]["slide_index"], 0)
+
+    def test_unmatched_excerpt_keeps_long_lines_whole_with_words_and_repeats(self):
+        supplied = "Uncatalogued morning " + "carry the lantern (3x) " * 15
+        result = enrich_song_entries(plan(("Worship", [supplied])), {"songs": []})
+        self.assertEqual(" ".join(" ".join(lyrics(result)).split()),
+                         " ".join(supplied.split()))
+        self.assertEqual(len(result["slides"]), 1)
+        self.assertEqual(lyrics(result), [supplied.strip()])  # Slides wraps it; the font is fitted
+        self.assertFalse(result["evaluation"]["complete"])
+
+    def test_unmatched_excerpt_drops_list_number_but_keeps_numbers_in_lyrics(self):
+        result = enrich_song_entries(plan(
+            ("Praise", ["1.Hallelujah for our Lord", "We sing 2. verses (2x)"]),
+            ("Worship", ["2) Grace found me"]),
+        ), {"songs": []})
+        self.assertEqual(lyrics(result), [
+            "Hallelujah for our Lord", "We sing 2. verses (2x)", "Grace found me",
+        ])
+
+    def test_standalone_song_is_preferred_over_medley_named_after_it(self):
+        standalone = song("solo", "Lantern River", self.original["slides"][:1])
+        standalone["name"] = "Lantern River 2x.pptx"
+        medley = song("medley", "Lantern River", [
+            *self.original["slides"][:1], ["An unrelated second song", "With its own chorus line"],
+        ])
+        medley["name"] = "Lantern River.pptx"
+        result = enrich_song_entries(plan(("Praise", [
+            "Lantern River", "Silver lanterns guide our footsteps", "Through the quiet cedar valley",
+        ])), {"songs": [medley, standalone]})
+        self.assertEqual(result["sources"][0]["id"], "solo")
+        self.assertNotIn("An unrelated second song", lyrics(result))
+
+    def test_filename_title_does_not_override_a_different_version(self):
+        # A medley named after its opening line and another version of that song.
+        version = song("version", "Other", [["Silver lanterns guide our footsteps", "Through the quiet cedar valley",
+                                             "A different ending (2x)"]])
+        version["name"] = "Lanterns (choir version).pptx"
+        medley = song("medley", "Silver lanterns guide our footsteps", [
+            ["Silver lanterns guide our footsteps", "Through the quiet cedar valley"], ["An unrelated second song"],
+        ])
+        medley["name"] = "Silver lanterns guide our footsteps.pptx"
+        result = enrich_song_entries(plan(("Praise", [
+            "Silver lanterns guide our footsteps", "Through the quiet cedar valley",
+        ])), {"songs": [medley, version]})
+        self.assertEqual(result["sources"], [])
+        self.assertEqual(result["evaluation"]["ambiguous_entries"], [0])
+
+    def test_each_verse_is_one_slide_and_very_long_slides_are_flagged(self):
+        verse = [f"Pilgrim line {word} in barren land" for word in
+                 ("one", "two", "three", "four", "five", "six", "seven")]
+        closing = [f"Closing stanza line {word}" for word in ("one", "two", "three", "four", "five", "six")]
+        hymn = song("hymn", "Pilgrim Hymn", [verse, closing])
+        result = enrich_song_entries(plan(("Worship", verse[:2])), {"songs": [hymn]})
+        self.assertEqual([len(slide["lines"]) for slide in result["slides"]], [7, 6])
+        self.assertEqual(lyrics(result), [*verse, *closing])
+        unmatched = enrich_song_entries(plan(
+            ("Praise", [f"Unknown line {n} of seven" for n in range(7)]),
+            ("Praise", ["A different unknown song"]),
+        ), {"songs": []})
+        self.assertEqual([len(slide["lines"]) for slide in unmatched["slides"]], [7, 1])
+        long_song = enrich_song_entries(plan(("Praise", [f"Long song line {n}" for n in range(30)])), {"songs": []})
+        self.assertEqual(len(long_song["slides"]), 1)
+        self.assertEqual(long_song["evaluation"]["readability_risks"][0]["line_count"], 30)
+
+
+class VerseSlideTests(unittest.TestCase):
+    def test_separate_chorus_follows_every_verse(self):
+        verses = [["First verse a", "First verse b"], ["Chorus:", "Glory line one", "Glory line two"],
+                  ["Second verse a", "Second verse b"], ["Third verse a"]]
+        hymn = song("h", "Glory Hymn", verses)
+        result = enrich_song_entries(plan(("Praise", ["First verse a", "First verse b"])), {"songs": [hymn]})
+        refrain = verses[1]
+        self.assertEqual([s["lines"] for s in result["slides"]],
+                         [verses[0] + refrain, verses[2] + refrain, verses[3] + refrain])
+        evaluation = result["evaluation"]
+        for key in ("source_fidelity", "completeness", "order_preserved"):
+            self.assertTrue(evaluation[key], key)
+
+    def test_verses_that_already_include_the_chorus_stay_as_stored(self):
+        stanzas = [["God sent His Son they called Him Jesus", "Because He lives I face tomorrow"],
+                   ["How sweet to hold a newborn baby", "Because He lives I face tomorrow"]]
+        result = enrich_song_entries(plan(("Praise", ["God sent His Son they called Him Jesus"])),
+                                     {"songs": [song("bhl", "Because He Lives", stanzas)]})
+        self.assertEqual([s["lines"] for s in result["slides"]], stanzas)
+
+    def test_one_long_block_splits_after_each_chorus(self):
+        refrain = ["Holy holy holy chorus", "Lord God almighty chorus"]
+        block = (["Verse one a", "Verse one b", "Verse one c"] + refrain
+                 + ["Verse two a", "Verse two b", "Verse two c"] + refrain + ["Verse three a"] + refrain)
+        self.assertEqual(split_repeated_chorus(block), [block[:5], block[5:10], block[10:]])
+        self.assertEqual(split_repeated_chorus(block[:8]), [block[:8]])  # too short to split
+
+    def test_words_wrapped_onto_their_own_line_are_joined_back(self):
+        self.assertEqual(join_wrapped_lines([
+            "An empty grave is there to prove my Savior", "lives.",
+            "I'll see the lights of glory and I'll know", "He lives.",
+            "And life is worth the living just because He lives!", "AMEN!",
+            "Your name is a strong tower", "Jesus",
+            "He is the fairest of ten thousand to my soul", "AMEN",
+            "When the trumpet of the Lord shall sound", "(REFRAIN)",
+        ]), [
+            "An empty grave is there to prove my Savior lives.",
+            "I'll see the lights of glory and I'll know He lives.",
+            "And life is worth the living just because He lives!", "AMEN!",
+            "Your name is a strong tower", "Jesus",
+            "He is the fairest of ten thousand to my soul", "AMEN",
+            "When the trumpet of the Lord shall sound", "(REFRAIN)",
+        ])
+        stanza = ["God sent His Son they called Him Jesus", "He came to love heal and forgive",
+                  "An empty grave is there to prove my Savior", "lives."]
+        result = enrich_song_entries(plan(("Praise", ["God sent His Son they called Him Jesus"])),
+                                     {"songs": [song("bhl", "Because He Lives", [stanza])]})
+        self.assertEqual(result["slides"][0]["lines"],
+                         stanza[:2] + ["An empty grave is there to prove my Savior lives."])
+        for key in ("source_fidelity", "completeness", "order_preserved"):
+            self.assertTrue(result["evaluation"][key], key)
+
+    def test_long_lines_that_fit_are_not_flagged_but_dense_slides_are(self):
+        def risks(lines):
+            return enrich_song_entries(plan(("Praise", lines)), {"songs": []})["evaluation"]["readability_risks"]
+        line = "And life is worth the living just because He lives"
+        self.assertGreater(len(line), 44)
+        self.assertEqual(risks([f"{n} {line}" for n in "abcdefgh"]), [])
+        dense = risks([f"{n} {line} {line}" for n in "abcdefghi"])
+        self.assertEqual((dense[0]["line_count"], dense[0]["row_count"]), (9, 27))
+
+    def test_online_chorus_marker_is_honoured(self):
+        self.assertEqual(verse_slides([["v1"], ["c1"], ["v2"]], marked=1),
+                         [(["v1", "c1"], 0), (["v2", "c1"], 1)])
+
+
+class OnlineCandidateTests(unittest.TestCase):
+    def online(self, identifier, title, slides, title_verified=False):
+        return {"id": f"online:lrclib:{identifier}", "name": f"{title} – Artist", "title": title,
+                "title_verified": title_verified, "slides": slides, "origin": "online",
+                "url": f"https://lrclib.net/api/get/{identifier}"}
+
+    def test_online_lyrics_used_only_when_they_contain_the_posted_lines(self):
+        wrong = self.online(1, "Harbor Song", [["Silver lanterns guide our steps tonight", "Other words"]])
+        right = self.online(2, "Lantern Hymn", [["Silver lanterns guide our footsteps", "Through the cedar valley"],
+                                                ["Morning paints the hillside"]])
+        result = enrich_song_entries(plan(("Praise", ["1. Silver lanterns guide our footsteps"])),
+                                     {"songs": []}, online={0: [wrong, right]})
+        self.assertEqual(lyrics(result), ["Silver lanterns guide our footsteps", "Through the cedar valley",
+                                          "Morning paints the hillside"])
+        self.assertEqual(result["evaluation"]["online_entries"], [0])
+        self.assertEqual(result["sources"][0]["origin"], "online")
+        self.assertTrue(result["evaluation"]["needs_review"])
+        self.assertIn("found online", " ".join(result["warnings"]))
+
+    def test_mismatched_online_lyrics_keep_the_posted_words(self):
+        other = self.online(3, "Harbor Song", [["Waves are rolling over harbor stones", "Bells across the bay"]])
+        supplied = ["Silver lanterns guide our footsteps"]
+        result = enrich_song_entries(plan(("Praise", supplied)), {"songs": []}, online={0: [other]})
+        self.assertEqual(lyrics(result), supplied)
+        self.assertEqual(result["evaluation"]["unresolved_entries"], [0])
+        self.assertEqual(result["evaluation"]["online_entries"], [])
+
+    def test_posted_short_title_expands_a_title_verified_online_song(self):
+        found = self.online(4, "Way Maker", [["You are here moving in our midst", "I worship you"]],
+                            title_verified=True)
+        result = enrich_song_entries(plan(("Praise", ["3. Way Maker"])), {"songs": []}, online={0: [found]})
+        self.assertEqual(lyrics(result), ["You are here moving in our midst", "I worship you"])
+
+    def test_library_match_is_never_replaced_by_online_lyrics(self):
+        stored = song("river", "Lantern River", [["Silver lanterns guide our footsteps", "Stored second line"]])
+        found = self.online(5, "Lantern", [["Silver lanterns guide our footsteps", "Online second line"]])
+        result = enrich_song_entries(plan(("Praise", ["Silver lanterns guide our footsteps"])),
+                                     {"songs": [stored]}, online={0: [found]})
+        self.assertEqual(lyrics(result)[-1], "Stored second line")
+        self.assertEqual(result["evaluation"]["online_entries"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

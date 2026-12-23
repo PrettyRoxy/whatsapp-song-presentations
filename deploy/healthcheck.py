@@ -15,8 +15,8 @@ import time
 from pathlib import Path
 
 PROCESSES = {
-    "worker": "background_processing.unattended run",
-    "listener": "whatsapp_group.whatsapp_runner run",
+    "worker": "app.background_processing.unattended run",
+    "listener": "app.whatsapp_group.whatsapp_runner run",
 }
 
 

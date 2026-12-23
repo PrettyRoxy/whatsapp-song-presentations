@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 882 262" width="882" height="262" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title>How it works: listen, split, complete, build, deliver</title>
+<rect x="1" y="1" width="160" height="190" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M39 24h84a8 8 0 0 1 8 8v52a8 8 0 0 1-8 8h-74l-14 10v-70a8 8 0 0 1 4-8z" fill="#e3f4ec"/>
+<rect x="47" y="36" width="48" height="5" rx="2.5" fill="#1a7f5a" />
+<rect x="47" y="48" width="70" height="5" rx="2.5" fill="#c4ccd4" />
+<rect x="47" y="60" width="58" height="5" rx="2.5" fill="#c4ccd4" />
+<rect x="47" y="72" width="66" height="5" rx="2.5" fill="#c4ccd4" />
+<text x="81.0" y="130" fill="#1f2328" font-size="16" font-weight="600" text-anchor="middle">Listen</text>
+<text x="81.0" y="152" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">Watches one WhatsApp</text>
+<text x="81.0" y="170" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">group for song lists</text>
+<path d="M164 96h13m-5-5l5 5l-5 5" fill="none" stroke="#818b98" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M81.0 195v21" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text x="81.0" y="234" fill="#9a6700" font-size="12.5" font-weight="600" text-anchor="middle">No trigger word?</text>
+<text x="81.0" y="252" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">Ignored</text>
+<rect x="181" y="1" width="160" height="190" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+<rect x="215" y="22" width="92" height="23" rx="5" fill="#e3f4ec" />
+<text x="224" y="37.5" fill="#1a7f5a" font-size="11" font-weight="700" text-anchor="middle">1</text>
+<rect x="235" y="27" width="44" height="5" rx="2.5" fill="#c4ccd4" />
+<rect x="235" y="35" width="62" height="5" rx="2.5" fill="#c4ccd4" />
+<rect x="215" y="50" width="92" height="23" rx="5" fill="#e3f4ec" />
+<text x="224" y="65.5" fill="#1a7f5a" font-size="11" font-weight="700" text-anchor="middle">2</text>
+<rect x="235" y="55" width="52" height="5" rx="2.5" fill="#c4ccd4" />
+<rect x="235" y="63" width="38" height="5" rx="2.5" fill="#c4ccd4" />
+<rect x="215" y="78" width="92" height="23" rx="5" fill="#e3f4ec" />
+<text x="224" y="93.5" fill="#1a7f5a" font-size="11" font-weight="700" text-anchor="middle">3</text>
+<rect x="235" y="83" width="36" height="5" rx="2.5" fill="#c4ccd4" />
+<rect x="235" y="91" width="58" height="5" rx="2.5" fill="#c4ccd4" />
+<text x="261.0" y="130" fill="#1f2328" font-size="16" font-weight="600" text-anchor="middle">Split</text>
+<text x="261.0" y="152" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">Gemini finds each song;</text>
+<text x="261.0" y="170" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">every line is checked</text>
+<path d="M344 96h13m-5-5l5 5l-5 5" fill="none" stroke="#818b98" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M261.0 195v21" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text x="261.0" y="234" fill="#9a6700" font-size="12.5" font-weight="600" text-anchor="middle">Lines don’t match?</text>
+<text x="261.0" y="252" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">Split on numbers</text>
+<rect x="361" y="1" width="160" height="190" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+<rect x="397" y="26" width="84" height="5" rx="2.5" fill="#c4ccd4" />
+<rect x="397" y="39" width="70" height="5" rx="2.5" fill="#c4ccd4" />
+<rect x="397" y="52" width="90" height="5" rx="2.5" fill="#1a7f5a" />
+<rect x="397" y="65" width="62" height="5" rx="2.5" fill="#1a7f5a" />
+<rect x="397" y="78" width="80" height="5" rx="2.5" fill="#1a7f5a" />
+<rect x="397" y="91" width="74" height="5" rx="2.5" fill="#1a7f5a" />
+<text x="441.0" y="130" fill="#1f2328" font-size="16" font-weight="600" text-anchor="middle">Complete</text>
+<text x="441.0" y="152" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">Missing lyrics come from</text>
+<text x="441.0" y="170" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">the library or LRCLIB</text>
+<path d="M524 96h13m-5-5l5 5l-5 5" fill="none" stroke="#818b98" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M441.0 195v21" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text x="441.0" y="234" fill="#9a6700" font-size="12.5" font-weight="600" text-anchor="middle">No sure match?</text>
+<text x="441.0" y="252" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">Keep posted words, flag</text>
+<rect x="541" y="1" width="160" height="190" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+<rect x="585" y="22" width="84" height="54" rx="4" fill="#e3f4ec" />
+<rect x="573" y="34" width="92" height="60" rx="4" fill="#1f3b57" />
+<rect x="589.0" y="48" width="60" height="6" rx="3" fill="#ffffff" />
+<rect x="584.0" y="61" width="70" height="6" rx="3" fill="#ffffff" />
+<rect x="595.0" y="74" width="48" height="6" rx="3" fill="#ffffff" />
+<text x="621.0" y="130" fill="#1f2328" font-size="16" font-weight="600" text-anchor="middle">Build</text>
+<text x="621.0" y="152" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">Verse and chorus on each</text>
+<text x="621.0" y="170" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">slide, text sized to fit</text>
+<path d="M704 96h13m-5-5l5 5l-5 5" fill="none" stroke="#818b98" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M621.0 195v21" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text x="621.0" y="234" fill="#9a6700" font-size="12.5" font-weight="600" text-anchor="middle">Too much text?</text>
+<text x="621.0" y="252" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">Flagged for review</text>
+<rect x="721" y="1" width="160" height="190" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+<rect x="761" y="22" width="48" height="56" rx="3" fill="#1f3b57" />
+<rect x="770.0" y="34" width="30" height="4" rx="2" fill="#ffffff" />
+<rect x="768.0" y="44" width="34" height="4" rx="2" fill="#ffffff" />
+<rect x="773.0" y="54" width="24" height="4" rx="2" fill="#ffffff" />
+<rect x="815" y="28" width="30" height="50" rx="3" fill="#c4ccd4" />
+<text x="830" y="50" fill="#1f2328" font-size="10" font-weight="700" text-anchor="middle">PDF</text>
+<path d="M749 62a5 5 0 0 1 5-5h26l8 8h60a5 5 0 0 1 5 5v22a5 5 0 0 1-5 5h-94a5 5 0 0 1-5-5z" fill="#1a7f5a"/>
+<text x="801.0" y="130" fill="#1f2328" font-size="16" font-weight="600" text-anchor="middle">Deliver</text>
+<text x="801.0" y="152" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">Slides and a PDF report</text>
+<text x="801.0" y="170" fill="#59636e" font-size="12.5" font-weight="400" text-anchor="middle">in a dated Drive folder</text>
+</svg>

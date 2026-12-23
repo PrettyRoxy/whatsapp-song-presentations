@@ -60,25 +60,10 @@ run unattended and explain itself in plain language.
 
 ## How it works
 
-```mermaid
-flowchart TD
-    A[Text posted in the selected WhatsApp group] --> B{Right group, after activation,<br/>contains a trigger phrase?}
-    B -- no --> X[Ignored]
-    B -- yes --> C[Durable SQLite queue<br/>deduplicated by WhatsApp message ID]
-    C --> D[Background worker, one job at a time]
-    D --> E[History check: duplicate, update, or new set]
-    E --> F[Gemini splits the message into songs and sections]
-    F --> G{Every line found in the message?}
-    G -- no --> G2[Fall back to splitting on song numbers and headings]
-    G -- yes --> M
-    G2 --> M[Rejoin songs that came back in pieces]
-    M --> H[Expand partial songs from the PowerPoint / ProPresenter library<br/>and songs learned from corrected decks, only on a single reliable match]
-    H --> H2[Not in the library: look up full lyrics on lrclib.net,<br/>used only if they contain the posted lines]
-    H2 --> I[Copy the Slides template: one slide per verse with its chorus,<br/>font size fitted to the text box]
-    I --> J[Save to Drive folder 'MM-DD-YYYY Sunday Service']
-    J --> K[Read saved slides back, upload PDF evaluation report]
-    K --> L[Record revision history]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+  <img src="docs/images/how-it-works-light.svg" width="882" alt="Five steps from WhatsApp to Google Drive. Listen: watch one group for song lists; messages without a trigger word are ignored. Split: Gemini finds each song and every line is checked; if lines do not match, split on numbers and headings. Complete: missing lyrics come from the library or LRCLIB; without a sure match, keep the posted words and flag them. Build: verse and chorus on each slide with text sized to fit; overlong slides are flagged. Deliver: slides and a PDF report in a dated Drive folder.">
+</picture>
 
 1. **Intake.** A receive-only `whatsapp-web.js` listener (Node 22, headless
    Chromium) watches one selected group and queues messages containing

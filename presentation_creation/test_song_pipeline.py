@@ -25,6 +25,11 @@ class SongPipelineTests(unittest.TestCase):
                     self.assertTrue(pipeline["matches_keywords"](message))
             self.assertFalse(pipeline["matches_keywords"]("Rehearsal on Saturday"))
 
+    def test_service_is_a_trigger_word(self):
+        for message in ("Sunday 27 December Service", "SERVICE SONGS\nHoly Holy Holy", "Thanksgiving service"):
+            with self.subTest(message=message):
+                self.assertTrue(pipeline["matches_keywords"](message))
+
     def test_source_lyrics_and_repeat_instruction_are_preserved(self):
         message = "Nov 30th Song List\nPraise\nYou are good (3x)"
         content = {

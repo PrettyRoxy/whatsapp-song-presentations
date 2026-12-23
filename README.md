@@ -82,7 +82,7 @@ flowchart TD
 
 1. **Intake.** A receive-only `whatsapp-web.js` listener (Node 22, headless
    Chromium) watches one selected group and queues messages containing
-   "song list" or "praise and worship".
+   "song list", "praise and worship" or "service".
 2. **Segmentation.** Gemini marks where each song starts and ends. Python then
    checks the result against the message; if anything was dropped, moved or
    changed, the model's output is discarded and the message is split
@@ -241,7 +241,7 @@ npm ci
 6. Background tasks: `.\background_processing\windows_runner.ps1 -Action Install`
    and the same with `-Component WhatsApp`.
 
-**Everyday use.** Post a list containing "song list" or "praise and worship"
+**Everyday use.** Post a list containing "song list", "praise and worship" or "service"
 with a unique first line such as `Sunday 13 December Song List`; reusing a
 heading is treated as an update. Check progress with
 `python -m background_processing.unattended status` and

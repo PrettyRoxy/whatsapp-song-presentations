@@ -117,7 +117,7 @@ def _env_path(name, default):
     return Path(value) if value else default
 
 
-KEYWORDS = ("song list", "praise and worship")
+KEYWORDS = ("song list", "praise and worship", "service")
 GENERATION_PROFILE = "library-song-expansion-v6-drive-memory"
 # WhatsApp member mentions arrive as "@" plus a phone number or linked ID.
 _MENTION = re.compile(r"(?<![\w@])@\d{5,}\b")

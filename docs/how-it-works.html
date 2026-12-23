@@ -110,7 +110,7 @@ ol.do b{display:block}
    <h2>What you post decides everything</h2>
    <p>The system only reacts to one WhatsApp group and only to messages that look like a song list. Everything else in the group is ignored, and it never sends anything back to the group.</p>
    <ol class="do">
-    <li><div><b>Include the words "Song List" or "Praise and Worship".</b>Capitals don't matter, but they must be separate words. "Songlist" or "Song-List" won't count.</div></li>
+    <li><div><b>Include the words "Song List", "Praise and Worship" or "Service".</b>Capitals don't matter, but they must be separate words. "Songlist" or "Song-List" won't count.</div></li>
     <li><div><b>Give the list its own first line.</b>The first line is the list's name, for example "Sunday 20 December Song List". Posting again with the same first line counts as an update: you get a new version, and the old one stays in Drive.</div></li>
     <li><div><b>Number each song.</b>"1.", "2.", "3." tells the system exactly where each new song starts.</div></li>
     <li><div><b>Paste the words, or at least a clear first line.</b>Full lyrics are used as written. A short excerpt can be filled in from your song library (more below).</div></li>
@@ -253,7 +253,7 @@ const songs=[['Hark! the herald angels sing','Glory to the newborn King · Peace
 const deck=songs.map(s=>'<div class="sl"><b>'+s[0]+'</b>'+s[1]+'</div>').join('');
 const S=[
 {i:'phone',n:'Post',t:'Someone posts the songs',d:'A member posts a song list in the chosen WhatsApp group, like any other message.',p:'<div class="bubble">'+msg+'</div>'},
-{i:'door',n:'Notice',t:'The system notices it',d:'It only reacts to the chosen group, and only if the message says "Song List" or "Praise and Worship". Anything else is ignored. The message joins a queue so nothing gets lost.',p:'<div><span class="tag ok">"Song List" found</span></div><div><span class="tag no">"See you at rehearsal": ignored</span></div>'},
+{i:'door',n:'Notice',t:'The system notices it',d:'It only reacts to the chosen group, and only if the message says "Song List", "Praise and Worship" or "Service". Anything else is ignored. The message joins a queue so nothing gets lost.',p:'<div><span class="tag ok">"Song List" found</span></div><div><span class="tag no">"See you at rehearsal": ignored</span></div>'},
 {i:'read',n:'Read',t:'An assistant sorts the songs',d:'Google\'s Gemini reads the message and marks where each song starts and ends. It may only organise the words you sent; it is not allowed to add any.',p:songs.map((s,k)=>'<div class="bubble">Song '+(k+1)+': '+s[0]+'</div>').join('')},
 {i:'check',n:'Check',t:'Every word is checked',d:'Each line is compared with your original message. Anything not in your message is thrown out. If a song came back split into pieces, the pieces are joined again.',p:'<div><span class="tag ok">All lines found in the message</span></div><div><span class="tag ok">3 songs, 3 slides</span></div>'},
 {i:'lib',n:'Library',t:'Short songs are filled in',d:'If a song was only partly posted, it looks it up in your song library in Drive, including songs you corrected before. If it finds exactly one match, it uses the full stored words. If the song is not in the library, it looks for the words online and uses them only if your posted lines are in them. If nothing fits, it keeps what you posted and notes it.',p:'<div class="bubble">"Feliz Navidad" → full song found in the library</div>'},

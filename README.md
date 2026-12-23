@@ -74,7 +74,7 @@ flowchart TD
     G2 --> M[Rejoin songs that came back in pieces]
     M --> H[Expand partial songs from the PowerPoint / ProPresenter library<br/>and songs learned from corrected decks, only on a single reliable match]
     H --> H2[Not in the library: look up full lyrics on lrclib.net,<br/>used only if they contain the posted lines]
-    H2 --> I[Copy the Slides template: one slide per song,<br/>font size fitted to the text box]
+    H2 --> I[Copy the Slides template: one slide per verse with its chorus,<br/>font size fitted to the text box]
     I --> J[Save to Drive folder 'MM-DD-YYYY Sunday Service']
     J --> K[Read saved slides back, upload PDF evaluation report]
     K --> L[Record revision history]
@@ -101,9 +101,12 @@ flowchart TD
    words are kept and flagged. Whenever someone types the full lyrics into a
    flagged slide in Drive, the next run reads that slide back and saves it as a
    learned song, so the song is filled in automatically from then on.
-6. **Rendering.** Each song goes on exactly one slide. The Slides API cannot
-   shrink text on overflow, so the font size is computed from the line count and
-   the template box height (minimum 12 pt; songs over 24 lines are flagged).
+6. **Rendering.** Each verse goes on its own slide, followed by the chorus. A
+   chorus stored once (labelled Chorus/Refrain, or repeated in online lyrics) is
+   added to every verse slide; a song stored as one block is split after each
+   repeat of its chorus. The Slides API cannot shrink text on overflow, so the
+   font size is computed from the line count and the template box height
+   (minimum 12 pt; slides over 24 lines are flagged).
 7. **Publishing.** The deck and report go into a dated folder, using the date in
    the message heading or, failing that, the coming Sunday.
 

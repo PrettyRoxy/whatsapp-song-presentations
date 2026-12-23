@@ -40,15 +40,25 @@ def _get_json(url, timeout):
 
 def _stanzas(plain):
     """Blank-line stanzas; a stanza whose every line was already sung (a repeated
-    chorus, however the site grouped it) is kept once, like library imports."""
-    stanzas, seen = [], set()
+    chorus, however the site grouped it) is kept once, like library imports.
+
+    Returns (stanzas, chorus): chorus is the index of the first stanza sung again
+    later as a whole, so it can be shown after every verse; None if there is none.
+    """
+    stanzas, keysets, seen, chorus = [], [], set(), None
     for block in re.split(r"\n\s*\n", plain.replace("\r\n", "\n")):
         lines = [line.strip() for line in block.splitlines() if line.strip()]
         keys = {tuple(_words(line)) for line in lines} - {()}
-        if keys and not keys <= seen:
-            seen |= keys
-            stanzas.append(lines)
-    return stanzas
+        if not keys:
+            continue
+        if keys <= seen:
+            if chorus is None and keys in keysets:
+                chorus = keysets.index(keys)
+            continue
+        seen |= keys
+        keysets.append(keys)
+        stanzas.append(lines)
+    return stanzas, chorus
 
 
 def _record(hit, posted_title):
@@ -59,14 +69,16 @@ def _record(hit, posted_title):
     # The posted first line names this song when its words appear in the track name.
     names_song = bool(title_words) and any(
         track_words[i:i + len(title_words)] == title_words for i in range(len(track_words)))
+    stanzas, chorus = _stanzas(hit["plainLyrics"])
     return {
         "id": f"online:lrclib:{hit['id']}",
         "name": f"{track} – {artist}" if artist else track,
         "title": posted_title if names_song else track,
         "title_verified": names_song,
-        "slides": _stanzas(hit["plainLyrics"]),
+        "slides": stanzas,
         "origin": "online",
         "url": f"https://lrclib.net/api/get/{hit['id']}",
+        **({"chorus": chorus} if chorus is not None else {}),
     }
 
 

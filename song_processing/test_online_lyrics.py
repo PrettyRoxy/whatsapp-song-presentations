@@ -43,6 +43,7 @@ class OnlineLyricsTests(unittest.TestCase):
         self.assertEqual(records[0]["slides"], [["You are here, moving in our midst", "I worship You"],
                                                 ["Way maker, miracle worker", "Promise keeper"],
                                                 ["Light in the dark"]])
+        self.assertEqual(records[0]["chorus"], 1)  # "Way maker" was sung again: show it after every verse
 
     def test_lyric_excerpt_is_searched_by_the_song_name_gemini_suggests(self):
         web = FakeWeb([{"title": "Way Maker", "artist": "Sinach"}])

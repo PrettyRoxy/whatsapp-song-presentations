@@ -54,13 +54,15 @@ class SongMemory:
                         words = _words(song)
                         if (not song["id"].startswith("memory:") or not words
                                 or song["id"] in ids or words in lyrics
-                                or not isinstance(song["slides"], list) or len(song["slides"]) != 1
-                                or not isinstance(song["slides"][0], list)
+                                or not isinstance(song["slides"], list) or not song["slides"]
+                                or not all(isinstance(stanza, list) and stanza for stanza in song["slides"])
+                                or not isinstance(song.get("chorus", 0), int)
                                 or not isinstance(song["sources"], list) or not song["sources"]
                                 or not isinstance(song["aliases"], list)
                                 or not all(isinstance(item, str) for item in (
                                     song["title"], song["name"], song["modified_time"],
-                                    *song["aliases"], *song["sources"], *song["slides"][0]))
+                                    *song["aliases"], *song["sources"],
+                                    *(line for stanza in song["slides"] for line in stanza)))
                                 or song["origin"] not in ("learned", "memory", "online")):
                             raise ValueError
                         ids.add(song["id"])
@@ -108,8 +110,13 @@ class SongMemory:
     def fingerprint(self, library_hash):
         return hashlib.sha256(library_hash.encode() + _encode(self.songs)).hexdigest()
 
-    def remember(self, source, lines, *, corrected_at=""):
-        """Use stable source identity, equivalent lyrics and title aliases across decks."""
+    def remember(self, source, lines, *, corrected_at="", stanzas=None, chorus=None):
+        """Use stable source identity, equivalent lyrics and title aliases across decks.
+
+        stanzas: the verses as separate lists (their lines joined equal ``lines``);
+        chorus: index of a stanza shown after every verse.
+        """
+        stanzas = [list(stanza) for stanza in stanzas if stanza] if stanzas else [list(lines)]
         title = source.get("title") or lines[0]
         words = tuple(_lyric_tokens(lines))
         if not words or not _key(title):
@@ -136,6 +143,13 @@ class SongMemory:
                 song["sources"].append(sid)
             if _key(title) not in {_key(name) for name in [song["title"], *song["aliases"]]}:
                 song["aliases"].append(title)
+            # Same words, now with verse breaks: adopt the structure, never other words.
+            if (len(song["slides"]) == 1 and len(stanzas) > 1 and _words(song) == words
+                    and not (corrected_at and corrected_at < song.get("modified_time", ""))):
+                song["slides"] = stanzas
+                if chorus is not None:
+                    song["chorus"] = chorus
+                return
             # A later import or re-render must never undo a choir correction.
             if corrected_at:
                 if corrected_at <= song.get("modified_time", ""):
@@ -146,8 +160,12 @@ class SongMemory:
             identifier = hashlib.sha256(" ".join(words).encode()).hexdigest()
             song = {"id": "memory:" + identifier, "sources": [sid], "aliases": [], "title": title}
             self.songs.append(song)
-        song.update(slides=[list(lines)], origin=origin, modified_time=corrected_at,
+        song.update(slides=stanzas, origin=origin, modified_time=corrected_at,
                     name=source.get("name") or title, title_verified=True)
+        if chorus is not None:
+            song["chorus"] = chorus
+        else:
+            song.pop("chorus", None)
         if source.get("url") and origin == "online":
             song["url"] = source["url"]
         else:
@@ -169,6 +187,12 @@ class SongMemory:
                 if len(pages) != len(passed):
                     continue
                 pages = pages[:1]
-            lines = [line for slide in pages for line in slide["lines"]]
+            rendered = (pages[0].get("source") or {}) if pages else {}
+            stanzas = rendered.get("stanzas")
+            if stanzas and all(isinstance(stanza, list) for stanza in stanzas):
+                lines = [line for stanza in stanzas for line in stanza]
+            else:
+                stanzas = None
+                lines = [line for slide in pages for line in slide["lines"]]
             if lines:
-                self.remember(source, lines)
+                self.remember(source, lines, stanzas=stanzas, chorus=rendered.get("chorus"))

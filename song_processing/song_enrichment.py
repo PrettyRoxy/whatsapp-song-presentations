@@ -24,8 +24,11 @@ _INSTRUCTION = re.compile(
     r"|(?:chorus|verse|bridge|refrain)\s*(?:\(?\d+\s*x\)?|\(?x\s*\d+\)?|twice)"
     r"|\d+\s*x|x\s*\d+)\s*[\])]?)$", re.IGNORECASE,
 )
-# Each song is one slide. Beyond this many lines the fitted text gets small.
+# Each verse (with its chorus) is one slide. Beyond this many lines the fitted text gets small.
 LONG_SONG_LINES = 24
+_CHORUS_LABEL = re.compile(r"^\s*[\[(]?\s*(?:chorus|refrain|ch)\b", re.IGNORECASE)
+# A single stored block this long is split into verses when its chorus repeats.
+_SPLIT_MIN_LINES = 10
 _COMMON = set("a an and are as at be for from good he i in is it lord me my of oh on or our the this to we you "
               "your".split())
 _ENTRY_NUMBER = re.compile(r"^\s*\d+\s*[.)]\s*")
@@ -305,8 +308,65 @@ def _wrap_line(line, width=44):
     return result or [line]
 
 
+def chorus_index(stanzas, marked=None):
+    """The stanza to repeat after every verse: a stored marker, else a single
+    stanza labelled Chorus/Refrain. None when the song has no separate chorus."""
+    if isinstance(marked, int) and 0 <= marked < len(stanzas) and len(stanzas) > 1:
+        return marked
+    labelled = [i for i, stanza in enumerate(stanzas) if stanza and _CHORUS_LABEL.match(stanza[0])]
+    return labelled[0] if len(labelled) == 1 and len(stanzas) > 1 else None
+
+
+def split_repeated_chorus(lines):
+    """Split one long block into verse+chorus parts after each repeat of its chorus.
+
+    The chorus is the longest run of 2+ lines that occurs at least twice without
+    overlapping. Returns [lines] unchanged when no such repeat is found.
+    """
+    keys = [tuple(_tokens(line)) for line in lines]
+    if len(lines) < _SPLIT_MIN_LINES:
+        return [list(lines)]
+    for size in range(len(lines) // 2, 1, -1):
+        for start in range(len(lines) - size + 1):
+            block = keys[start:start + size]
+            if not all(block):
+                continue
+            ends, index = [], 0
+            while index <= len(keys) - size:
+                if keys[index:index + size] == block:
+                    ends.append(index + size)
+                    index += size
+                else:
+                    index += 1
+            if len(ends) >= 2:
+                parts, begin = [], 0
+                for end in ends:
+                    parts.append(list(lines[begin:end]))
+                    begin = end
+                if begin < len(lines):
+                    parts[-1].extend(lines[begin:])
+                return [part for part in parts if part]
+    return [list(lines)]
+
+
+def verse_slides(stanzas, marked=None):
+    """Slides as (lines, repeated_line_count): each verse followed by the chorus."""
+    if len(stanzas) == 1:
+        return [(part, 0) for part in split_repeated_chorus(stanzas[0])]
+    chorus = chorus_index(stanzas, marked)
+    if chorus is None:
+        return [(list(stanza), 0) for stanza in stanzas]
+    refrain = list(stanzas[chorus])
+    verses = [stanza for i, stanza in enumerate(stanzas) if i != chorus]
+    slides = []
+    for position, stanza in enumerate(verses):
+        # The chorus's own words count once (with the first verse); later copies are repeats.
+        slides.append((list(stanza) + refrain, 0 if position == 0 else len(refrain)))
+    return slides
+
+
 def _render_expansion(expansion, line_limit):
-    """One slide holding the whole song: every stored stanza, in order."""
+    """One slide per stored verse, each followed by the chorus when it is stored separately."""
     stanzas = {}
     for row in expansion["rows"]:
         body = row["body"]
@@ -329,8 +389,37 @@ def _render_expansion(expansion, line_limit):
         return []
     source = _source(expansion["record"], expansion["basis"])
     source["slide_indices"] = list(stanzas)
-    lines = [line for stanza in stanzas.values() for line in stanza]
-    return [{"section": expansion["section"], "lines": lines, "source": source}]
+    # Kept on each slide so song memory can store the verses without the chorus copies.
+    source["stanzas"] = [list(stanza) for stanza in stanzas.values()]
+    marked = expansion["record"].get("chorus")
+    if isinstance(marked, int):
+        # Re-index the marker onto the stanzas actually rendered.
+        order = list(stanzas)
+        marked = order.index(marked) if marked in order else None
+    if marked is not None or chorus_index(source["stanzas"]) is not None:
+        source["chorus"] = chorus_index(source["stanzas"], marked)
+    return [{"section": expansion["section"], "lines": lines, "source": source,
+             **({"repeated_lines": repeated} if repeated else {})}
+            for lines, repeated in verse_slides(source["stanzas"], marked)]
+
+
+def _with_library_verses(library):
+    """Memory songs saved as one block take the verse breaks of their library file
+    when the words are identical (songs remembered before verses were kept)."""
+    by_id = {record.get("id"): record for record in library.get("songs", [])}
+    upgraded = []
+    for song in library.get("memory", []):
+        stanzas = song.get("slides") or []
+        if len(stanzas) == 1:
+            words = _lyric_tokens(stanzas[0])
+            for source_id in song.get("sources", []):
+                record = by_id.get(source_id)
+                slides = (record or {}).get("slides") or []
+                if len(slides) > 1 and _lyric_tokens(line for stanza in slides for line in stanza) == words:
+                    song = {**song, "slides": [list(stanza) for stanza in slides]}
+                    break
+        upgraded.append(song)
+    return upgraded
 
 
 def enrich_song_entries(plan, library, online=None):
@@ -345,7 +434,7 @@ def enrich_song_entries(plan, library, online=None):
     """
     online = online or {}
     warnings = list(library.get("warnings", []))
-    memory, _ = _prepare({"songs": library.get("memory", [])}, warnings)
+    memory, _ = _prepare({"songs": _with_library_verses(library)}, warnings)
     groups, line_limit = _prepare(library, warnings)
     blocks = []
     unresolved = []
@@ -412,9 +501,9 @@ def enrich_song_entries(plan, library, online=None):
                 wrapped for line in supplied for physical in line.splitlines()
                 if physical.strip() for wrapped in _wrap_line(physical)
             ]
-            if lines:
+            for part in (split_repeated_chorus(lines) if lines else []):
                 slides.append({
-                    "section": block["section"], "lines": lines,
+                    "section": block["section"], "lines": part,
                     "entry_index": block["entry_index"],
                 })
             continue
@@ -423,7 +512,8 @@ def enrich_song_entries(plan, library, online=None):
         source = _source(block["record"], block["basis"])
         source["entry_indices"] = block["entries"]
         sources.append(source)
-        actual_lines = [line for slide in rendered for line in slide["lines"]]
+        actual_lines = [line for slide in rendered
+                        for line in slide["lines"][:len(slide["lines"]) - slide.get("repeated_lines", 0)]]
         actual = _lyric_tokens(actual_lines)
         expected = block["group"]["words"]
         original_lines = [line for stanza in block["record"]["slides"] for line in stanza]

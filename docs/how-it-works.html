@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Song slides explained</title>
-<meta name="claude:search" content="A plain-language guide to a system that turns a song list posted in a WhatsApp group into Google Slides, one slide per song, with a checking report. It has a clickable step-by-step walk-through from the posted message to the finished deck, plus what to post, how songs are told apart, what happens with partial lyrics, and what to watch for. It reads like an illustrated how-it-works page or user guide.">
+<meta name="claude:search" content="A plain-language guide to a system that turns a song list posted in a WhatsApp group into Google Slides, one slide per verse with its chorus, with a checking report. It has a clickable step-by-step walk-through from the posted message to the finished deck, plus what to post, how songs are told apart, what happens with partial lyrics, and what to watch for. It reads like an illustrated how-it-works page or user guide.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -85,7 +85,7 @@ ol.do b{display:block}
   <div class="lead">
    <div>
     <h1>Post a song list. Get the slides.</h1>
-    <p>Someone posts the songs in the WhatsApp group. A few minutes later a finished Google Slides presentation is in your Drive, one slide per song, with a short report on anything a person should check. Both go in a folder for that service, such as "12-20-2026 Sunday Service".</p>
+    <p>Someone posts the songs in the WhatsApp group. A few minutes later a finished Google Slides presentation is in your Drive, one slide per verse (with the chorus), with a short report on anything a person should check. Both go in a folder for that service, such as "12-20-2026 Sunday Service".</p>
     <p>It runs on a small computer in the cloud, day and night, so your laptop can be off.</p>
    </div>
    <div class="stage" aria-label="Step-by-step walk-through">
@@ -99,7 +99,7 @@ ol.do b{display:block}
    </div>
   </div>
   <nav class="nav" aria-label="Sections">
-   <a href="#post">What to post</a><a href="#songs">One song, one slide</a><a href="#partial">Short lyrics</a><a href="#report">The report</a><a href="#where">Where it runs</a><a href="#watch">Good to know</a>
+   <a href="#post">What to post</a><a href="#songs">Verses and choruses</a><a href="#partial">Short lyrics</a><a href="#report">The report</a><a href="#where">Where it runs</a><a href="#watch">Good to know</a>
   </nav>
  </div>
 </header>
@@ -133,8 +133,8 @@ Joyful and triumphant
 
 <section class="band alt" id="songs">
  <div class="wrap">
-  <h2>Every song gets exactly one slide</h2>
-  <p>A song is never cut across several slides. If a song is long, the writing on that slide simply gets smaller so the whole song fits, though never smaller than size 12. Songs longer than 24 lines are flagged in the report, so someone can check they're still easy to read.</p>
+  <h2>Each verse gets its own slide, with the chorus</h2>
+  <p>Verse 1 and the chorus go on the first slide, verse 2 and the chorus on the next, and so on to the end of the song. This works the same for hymns. If a slide is long, its writing gets smaller so everything fits, though never smaller than size 12. Slides longer than 24 lines are flagged in the report, so someone can check they're still easy to read.</p>
   <div class="cols" style="margin-top:20px">
    <div class="card"><h3>First guess</h3><p>An AI reading assistant (Google's Gemini) reads the message and marks where each song starts and ends. It is told to keep each song whole and to treat each number as a new song.</p></div>
    <div class="card"><h3>Double-check</h3><p>The system then compares the result with your message, word for word. If anything was dropped, moved or changed, it ignores the AI's version and splits your message itself, using the song numbers and headings.</p></div>

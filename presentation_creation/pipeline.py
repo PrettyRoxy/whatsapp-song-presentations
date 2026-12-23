@@ -119,7 +119,7 @@ def _env_path(name, default):
 
 
 KEYWORDS = ("song list", "praise and worship", "service")
-GENERATION_PROFILE = "library-song-expansion-v6-drive-memory"
+GENERATION_PROFILE = "library-song-expansion-v8-verse-slides"
 # WhatsApp member mentions arrive as "@" plus a phone number or linked ID;
 # group-wide ones as @all / @everyone. WhatsApp also inserts invisible
 # zero-width characters around mentions, which models drop when copying text.
@@ -255,6 +255,20 @@ def _online_candidates(plan, enriched, online_lookup):
     return candidates, warnings
 
 
+def _without_heading(plan, heading):
+    """The message heading is never a lyric: drop it where it opens a song, so the
+    song's real first line (often its title) is what the library matches."""
+    key = " ".join(heading.split()).casefold()
+    songs = []
+    for song in plan["songs"]:
+        lines = list(song["lines"])
+        while lines and " ".join(lines[0].split()).casefold() == key:
+            lines.pop(0)
+        if lines:
+            songs.append({**song, "lines": lines})
+    return {**plan, "songs": songs}
+
+
 def generate_slide_content(message, previous_content=None, library=None, online_lookup=None):
     """Arrange a new list or explicitly targeted update; preserve source wording.
 
@@ -354,6 +368,7 @@ def generate_slide_content(message, previous_content=None, library=None, online_
         if previous_content is None or first_line.casefold() == previous_content["title"].strip().casefold():
             plan, segmentation_warnings = check_plan_coverage(plan, message)
         plan = merge_split_songs(plan)
+        plan = _without_heading(plan, first_line)
         enriched = enrich_song_entries(plan, library)
         lookup_warnings = []
         if online_lookup is not None:

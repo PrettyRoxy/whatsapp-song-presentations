@@ -63,18 +63,31 @@ def _slide_text(page):
             yield lines
 
 
-def _learned_lines(page, published, *, matched=False):
-    """Keep a strong connection to the original song when a lyric box is edited."""
-    published_words = _words(" ".join(published))
+def _lyric_box(page, published):
+    """The page's lyric box lines and whether its notes say [song complete]."""
+    published_words = set(_words(" ".join(published)))
     texts = list(_slide_text(page))
     if not texts:
-        return None
+        return None, False
     # The lyric box is the shape sharing the most words with what was published.
-    lines = max(texts, key=lambda lines: (len(set(_words(" ".join(lines))) & set(published_words)),
+    lines = max(texts, key=lambda lines: (len(set(_words(" ".join(lines))) & published_words),
                                           len(" ".join(lines))))
-    words = _words(" ".join(lines))
     notes = page.get("slideProperties", {}).get("notesPage", {})
     confirmed = any(line.casefold() == "[song complete]" for block in _slide_text(notes) for line in block)
+    return lines, confirmed
+
+
+def _learned_lines(page, published, *, matched=False):
+    """Keep a strong connection to the original song when a lyric box is edited."""
+    lines, confirmed = _lyric_box(page, published)
+    if lines is None:
+        return None
+    return _decide(lines, published, confirmed, matched)
+
+
+def _decide(lines, published, confirmed, matched):
+    published_words = _words(" ".join(published))
+    words = _words(" ".join(lines))
     if confirmed and published_words and _contains(words, published_words):
         return lines
     if words == published_words or not words:
@@ -95,21 +108,45 @@ def _learned_lines(page, published, *, matched=False):
     return lines
 
 
+def _song_groups(slides):
+    """Consecutive slides of one song (a song now spans one slide per verse)."""
+    groups = []
+    for index, slide in enumerate(slides):
+        source = slide.get("source")
+        if source:
+            key = ("source", source.get("id"), slide.get("section", ""))
+        elif "entry_index" in slide:
+            key = ("entry", slide["entry_index"])
+        else:
+            continue
+        if groups and groups[-1]["key"] == key and groups[-1]["indices"][-1] == index - 1:
+            groups[-1]["indices"].append(index)
+        else:
+            groups.append({"key": key, "indices": [index]})
+    return groups
+
+
 def _read_corrections(memory, content, pages, deck_id, modified):
     if len(pages) != len(content["slides"]):
         return
-    for index, (slide, page) in enumerate(zip(content["slides"], pages, strict=True)):
-        source = slide.get("source")
-        if not source and "entry_index" not in slide:
+    for group in _song_groups(content["slides"]):
+        slides = [content["slides"][index] for index in group["indices"]]
+        boxes = [_lyric_box(pages[index], slide["lines"]) for index, slide in zip(group["indices"], slides,
+                                                                                   strict=True)]
+        if any(lines is None for lines, _ in boxes):
             continue
-        supplied = slide["lines"]
-        lines = _learned_lines(page, supplied, matched=bool(source))
+        source = slides[0].get("source")
+        supplied = [line for slide in slides for line in slide["lines"]]
+        edited = [line for lines, _ in boxes for line in lines]
+        lines = _decide(edited, supplied, any(confirmed for _, confirmed in boxes), bool(source))
         if lines is None:
             continue
         if not source:
             title = _ENTRY_NUMBER.sub("", supplied[0]).strip()
-            source = {"id": f"learned:{deck_id}:{index}", "title": title, "name": title}
-        memory.remember(source, lines, corrected_at=modified)
+            source = {"id": f"learned:{deck_id}:{group['indices'][0]}", "title": title, "name": title}
+        # Remember each slide as a verse so the song is shown the same way next time.
+        memory.remember({k: v for k, v in source.items() if k not in ("stanzas", "chorus")}, lines,
+                        corrected_at=modified, stanzas=[lines for lines, _ in boxes])
 
 
 def sync_memory(records, drive, slides_api, path, folder=None):

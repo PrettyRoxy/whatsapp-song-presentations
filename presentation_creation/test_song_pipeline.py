@@ -175,6 +175,14 @@ class SongPipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(content, "Christmas Service\nHymn 256")
 
+    def test_message_heading_is_dropped_from_the_start_of_a_song(self):
+        plan = {"title": "", "songs": [
+            {"section": "", "lines": ["*CHRISTMAS SERVICE*", "*HYMN* 256 - BECAUSE HE LIVES"]},
+            {"section": "", "lines": ["*Christmas Service*"]},
+        ]}
+        self.assertEqual(pipeline["_without_heading"](plan, "*CHRISTMAS SERVICE*")["songs"],
+                         [{"section": "", "lines": ["*HYMN* 256 - BECAUSE HE LIVES"]}])
+
     def test_group_mentions_and_invisible_characters_are_removed(self):
         message = "*CHRISTMAS SERVICE DECEMBER 25TH*\n\n*HYMN* {*256*} - BECAUSE HE LIVES\n\u200b@all"
         self.assertEqual(pipeline["remove_mentions"](message),

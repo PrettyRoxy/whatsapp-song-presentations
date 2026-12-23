@@ -91,6 +91,20 @@ class LearnedSongTests(unittest.TestCase):
         self.assertEqual(second["songs"], first["songs"])
         self.assertEqual(second["fingerprint"], first["fingerprint"])
 
+    def test_corrections_across_a_songs_verse_slides_are_learned_together(self):
+        verses = [["Harbour light verse one a", "Harbour light verse one b", "Harbour light verse one c"],
+                  ["Harbour light verse two a", "Harbour light verse two b", "Harbour light verse two c"]]
+        library = {"songs": [{"id": "harbour", "name": "Harbour.pptx", "title": "Harbour Light", "slides": verses}]}
+        content = enrich_song_entries({"title": "Sunday Song List", "songs": [
+            {"section": "Praise", "lines": ["Harbour light verse one a"]}]}, library)
+        self.assertEqual(len(content["slides"]), 2)
+        fixed = [verses[0], ["Harbor light verse two a", "Harbour light verse two b", "Harbour light verse two c"]]
+        slides = FakeSlides({"deck1": [page("\n".join(fixed[0])), page("\n".join(fixed[1]))]})
+        drive = FakeDrive({"deck1": {"name": "Sunday Song List", "modifiedTime": "t9"}})
+        learned = learn_from_decks([{"content": content, "presentation": {"id": "deck1"}}], drive, slides, self.path)
+        self.assertEqual(len(learned["songs"]), 1)
+        self.assertEqual(learned["songs"][0]["slides"], fixed)
+
     def test_deck_with_added_slides_is_skipped(self):
         slides = FakeSlides({"deck1": [page("\n".join(FULL)), page("Announcements")]})
         learned, _ = self.learn("", slides=slides)

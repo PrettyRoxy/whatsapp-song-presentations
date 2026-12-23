@@ -73,6 +73,26 @@ class SongMemoryTests(unittest.TestCase):
             self.assertEqual(result["slides"][0]["lines"], FULL)
             self.assertEqual(result["evaluation"]["entries"][0]["origin"], "memory")
 
+    def test_verses_are_remembered_separately_and_merged_songs_gain_verse_breaks(self):
+        verses = [["Lantern verse one line a", "Lantern verse one line b"],
+                  ["Lantern verse two line a", "Lantern verse two line b"]]
+        library_song = {"id": "lantern", "name": "Lantern.pptx", "title": "Lantern Hymn", "slides": verses}
+        flat = [line for verse in verses for line in verse]
+        # Remembered before verses were kept: one block.
+        self.memory.remember({"id": "lantern", "title": "Lantern Hymn"}, flat)
+        self.assertEqual(len(self.memory.songs[0]["slides"]), 1)
+        # Read with the library present, the remembered song is shown verse by verse.
+        result = expand(["Lantern verse one line a"], [library_song], self.memory.songs)
+        self.assertEqual([slide["lines"] for slide in result["slides"]], verses)
+        # Capturing the verse-by-verse deck upgrades the stored structure, not the words.
+        self.memory.capture(expand(["Lantern verse one line a"], [library_song]))
+        self.assertEqual(self.memory.songs[0]["slides"], verses)
+        self.memory.save()
+        restored = SongMemory(self.drive, "root")
+        self.assertEqual(restored.songs[0]["slides"], verses)
+        self.assertEqual([slide["lines"] for slide in expand(["Lantern Hymn"], memory=restored.songs)["slides"]],
+                         verses)
+
     def test_different_words_same_title_do_not_overwrite_or_duplicate(self):
         self.memory.remember(SOURCE, FULL)
         self.memory.remember(dict(SOURCE, id="other"), ["An unrelated song called Bright Morning"])

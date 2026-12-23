@@ -19,8 +19,8 @@ class OfflineDemoTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             content = json.loads((Path(out) / "content.json").read_text(encoding="utf-8"))
             # Gemini's split third song is merged: one slide per song.
-            self.assertEqual(len(content["slides"]), 3)
-            self.assertEqual([bool(s.get("source")) for s in content["slides"]], [True, True, False])
+            self.assertEqual(len(content["slides"]), 6)
+            self.assertEqual([bool(s.get("source")) for s in content["slides"]], [True] * 5 + [False])
             self.assertIn("12-20-", (Path(out) / "slides.html").read_text(encoding="utf-8"))
             self.assertTrue((Path(out) / "evaluation.pdf").read_bytes().startswith(b"%PDF"))
 

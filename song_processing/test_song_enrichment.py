@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from song_processing.song_enrichment import enrich_song_entries
+from song_processing.song_enrichment import enrich_song_entries, split_repeated_chorus, verse_slides
 
 
 def song(identifier, title, slides):
@@ -45,8 +45,7 @@ class SongEnrichmentTests(unittest.TestCase):
             "Silver lanterns guide our footsteps", "Through the quiet cedar valley",
             "Morning paints the distant hillside", "We will carry hope together",
         ])
-        self.assertEqual([s["lines"] for s in result["slides"]],
-                         [[line for stanza in self.original["slides"] for line in stanza]])
+        self.assertEqual([s["lines"] for s in result["slides"]], self.original["slides"])
         self.assertEqual(result["sources"][0]["id"], "river")
         self.assertEqual(result["slides"][0]["source"]["slide_indices"], [0, 1])
         self.assertEqual((request, self.library), before)
@@ -131,7 +130,7 @@ class SongEnrichmentTests(unittest.TestCase):
         result = enrich_song_entries(plan(("Praise", [
             "Silver lanterns guide our footsteps (3x)", "Repeat chorus twice",
         ])), self.library)
-        self.assertEqual(len(result["slides"]), 1)
+        self.assertEqual(len(result["slides"]), len(self.original["slides"]))
         self.assertEqual(lyrics(result)[:2], [
             "Silver lanterns guide our footsteps (3x)", "Repeat chorus twice",
         ])
@@ -145,7 +144,7 @@ class SongEnrichmentTests(unittest.TestCase):
             ("Worship", ["Silver lanterns guide our footsteps"]),
         ), self.library)
         self.assertEqual([slide["section"] for slide in result["slides"]],
-                         ["Praise", "Worship"])
+                         ["Praise", "Praise", "Worship", "Worship"])
         self.assertEqual(lyrics(result).count("We will carry hope together"), 2)
         self.assertIn("Morning paints the distant hillside (2x)", lyrics(result))
         self.assertTrue(result["evaluation"]["order_preserved"])
@@ -264,13 +263,13 @@ class SongEnrichmentTests(unittest.TestCase):
         self.assertEqual(result["sources"], [])
         self.assertEqual(result["evaluation"]["ambiguous_entries"], [0])
 
-    def test_each_song_is_one_slide_and_very_long_songs_are_flagged(self):
+    def test_each_verse_is_one_slide_and_very_long_slides_are_flagged(self):
         verse = [f"Pilgrim line {word} in barren land" for word in
                  ("one", "two", "three", "four", "five", "six", "seven")]
         closing = [f"Closing stanza line {word}" for word in ("one", "two", "three", "four", "five", "six")]
         hymn = song("hymn", "Pilgrim Hymn", [verse, closing])
         result = enrich_song_entries(plan(("Worship", verse[:2])), {"songs": [hymn]})
-        self.assertEqual([len(slide["lines"]) for slide in result["slides"]], [13])
+        self.assertEqual([len(slide["lines"]) for slide in result["slides"]], [7, 6])
         self.assertEqual(lyrics(result), [*verse, *closing])
         unmatched = enrich_song_entries(plan(
             ("Praise", [f"Unknown line {n} of seven" for n in range(7)]),
@@ -280,6 +279,38 @@ class SongEnrichmentTests(unittest.TestCase):
         long_song = enrich_song_entries(plan(("Praise", [f"Long song line {n}" for n in range(30)])), {"songs": []})
         self.assertEqual(len(long_song["slides"]), 1)
         self.assertEqual(long_song["evaluation"]["readability_risks"][0]["line_count"], 30)
+
+
+class VerseSlideTests(unittest.TestCase):
+    def test_separate_chorus_follows_every_verse(self):
+        verses = [["First verse a", "First verse b"], ["Chorus:", "Glory line one", "Glory line two"],
+                  ["Second verse a", "Second verse b"], ["Third verse a"]]
+        hymn = song("h", "Glory Hymn", verses)
+        result = enrich_song_entries(plan(("Hymn", ["First verse a", "First verse b"])), {"songs": [hymn]})
+        refrain = verses[1]
+        self.assertEqual([s["lines"] for s in result["slides"]],
+                         [verses[0] + refrain, verses[2] + refrain, verses[3] + refrain])
+        evaluation = result["evaluation"]
+        for key in ("source_fidelity", "completeness", "order_preserved"):
+            self.assertTrue(evaluation[key], key)
+
+    def test_verses_that_already_include_the_chorus_stay_as_stored(self):
+        stanzas = [["God sent His Son they called Him Jesus", "Because He lives I face tomorrow"],
+                   ["How sweet to hold a newborn baby", "Because He lives I face tomorrow"]]
+        result = enrich_song_entries(plan(("Hymn", ["God sent His Son they called Him Jesus"])),
+                                     {"songs": [song("bhl", "Because He Lives", stanzas)]})
+        self.assertEqual([s["lines"] for s in result["slides"]], stanzas)
+
+    def test_one_long_block_splits_after_each_chorus(self):
+        refrain = ["Holy holy holy chorus", "Lord God almighty chorus"]
+        block = (["Verse one a", "Verse one b", "Verse one c"] + refrain
+                 + ["Verse two a", "Verse two b", "Verse two c"] + refrain + ["Verse three a"] + refrain)
+        self.assertEqual(split_repeated_chorus(block), [block[:5], block[5:10], block[10:]])
+        self.assertEqual(split_repeated_chorus(block[:8]), [block[:8]])  # too short to split
+
+    def test_online_chorus_marker_is_honoured(self):
+        self.assertEqual(verse_slides([["v1"], ["c1"], ["v2"]], marked=1),
+                         [(["v1", "c1"], 0), (["v2", "c1"], 1)])
 
 
 class OnlineCandidateTests(unittest.TestCase):

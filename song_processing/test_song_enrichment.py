@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from song_processing.song_enrichment import enrich_song_entries, split_repeated_chorus, verse_slides
+from song_processing.song_enrichment import enrich_song_entries, join_wrapped_lines, split_repeated_chorus, verse_slides
 
 
 def song(identifier, title, slides):
@@ -122,7 +122,7 @@ class SongEnrichmentTests(unittest.TestCase):
         ], ["The final stanza remains in place"]])
         supplied = "CAFE\u0301 lanterns brighten our neighbour's doorway!"
         result = enrich_song_entries(plan(("Worship", [supplied])), {"songs": [stored]})
-        self.assertEqual(" ".join(lyrics(result)[:2]), supplied)
+        self.assertEqual(lyrics(result)[0], supplied)
         self.assertEqual(lyrics(result)[-1], "The final stanza remains in place")
         self.assertTrue(result["evaluation"]["source_fidelity"])
 
@@ -217,13 +217,13 @@ class SongEnrichmentTests(unittest.TestCase):
         self.assertFalse(result["evaluation"]["complete"])
         self.assertEqual(result["evaluation"]["readability_risks"][0]["slide_index"], 0)
 
-    def test_unmatched_excerpt_wraps_without_losing_words_or_repeats(self):
+    def test_unmatched_excerpt_keeps_long_lines_whole_with_words_and_repeats(self):
         supplied = "Uncatalogued morning " + "carry the lantern (3x) " * 15
         result = enrich_song_entries(plan(("Worship", [supplied])), {"songs": []})
         self.assertEqual(" ".join(" ".join(lyrics(result)).split()),
                          " ".join(supplied.split()))
         self.assertEqual(len(result["slides"]), 1)
-        self.assertTrue(all(len(line) <= 44 for line in lyrics(result)))
+        self.assertEqual(lyrics(result), [supplied.strip()])  # Slides wraps it; the font is fitted
         self.assertFalse(result["evaluation"]["complete"])
 
     def test_unmatched_excerpt_drops_list_number_but_keeps_numbers_in_lyrics(self):
@@ -307,6 +307,27 @@ class VerseSlideTests(unittest.TestCase):
                  + ["Verse two a", "Verse two b", "Verse two c"] + refrain + ["Verse three a"] + refrain)
         self.assertEqual(split_repeated_chorus(block), [block[:5], block[5:10], block[10:]])
         self.assertEqual(split_repeated_chorus(block[:8]), [block[:8]])  # too short to split
+
+    def test_words_wrapped_onto_their_own_line_are_joined_back(self):
+        self.assertEqual(join_wrapped_lines([
+            "An empty grave is there to prove my Savior", "lives.",
+            "I'll see the lights of glory and I'll know", "He lives.",
+            "And life is worth the living just because He lives!", "AMEN!",
+            "Your name is a strong tower", "Jesus",
+        ]), [
+            "An empty grave is there to prove my Savior lives.",
+            "I'll see the lights of glory and I'll know He lives.",
+            "And life is worth the living just because He lives!", "AMEN!",
+            "Your name is a strong tower", "Jesus",
+        ])
+        stanza = ["God sent His Son they called Him Jesus", "He came to love heal and forgive",
+                  "An empty grave is there to prove my Savior", "lives."]
+        result = enrich_song_entries(plan(("Hymn", ["God sent His Son they called Him Jesus"])),
+                                     {"songs": [song("bhl", "Because He Lives", [stanza])]})
+        self.assertEqual(result["slides"][0]["lines"],
+                         stanza[:2] + ["An empty grave is there to prove my Savior lives."])
+        for key in ("source_fidelity", "completeness", "order_preserved"):
+            self.assertTrue(result["evaluation"][key], key)
 
     def test_online_chorus_marker_is_honoured(self):
         self.assertEqual(verse_slides([["v1"], ["c1"], ["v2"]], marked=1),

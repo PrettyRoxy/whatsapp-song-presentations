@@ -92,6 +92,27 @@ def _key(text):
     return tuple(_tokens(text))
 
 
+_ENDS_PHRASE = re.compile(r"[.,!?;:)\]]$")
+
+
+def join_wrapped_lines(stanza):
+    """Put back a line's last word or two that the original slide wrapped onto a
+    line of their own ("...prove my Savior" / "lives."). Only a short 1-2 word line
+    after a long line (7+ words) that does not end a phrase is joined, so short
+    lines that belong alone ("Jesus" after "Your name is a strong tower",
+    "AMEN!" after "lives!") stay. The words are unchanged."""
+    joined = []
+    for line in stanza:
+        text = line.strip()
+        previous = joined[-1] if joined else ""
+        if (joined and 1 <= len(text.split()) <= 2 and len(text) <= 16 and len(previous.split()) >= 7
+                and not _ENDS_PHRASE.search(previous.rstrip())):
+            joined[-1] = previous.rstrip() + " " + text
+        else:
+            joined.append(line)
+    return joined
+
+
 def _prepare(library, warnings):
     groups = {}
     examples = []
@@ -102,6 +123,9 @@ def _prepare(library, warnings):
                        or any(not isinstance(line, str) for line in slide) for slide in slides)):
             warnings.append(f"Unsupported library record {record.get('name', '(unnamed)')}; not used for expansion.")
             continue
+        slides = [join_wrapped_lines(slide) for slide in slides]
+        if record["slides"] != slides:
+            record = {**record, "slides": slides}
         flattened = [line for slide in slides for line in slide]
         words = _lyric_tokens(flattened)
         if not words:
@@ -281,33 +305,6 @@ def _apply_excerpt(expansion, match, entry_index):
     expansion["entries"].append(entry_index)
 
 
-def _wrap_line(line, width=44):
-    """Wrap only at whitespace; never split a word or strip repeat annotations."""
-    if len(line) <= width:
-        return [line]
-    body, note = _repeat_parts(line)
-    # Keep a standalone instruction intact so it remains identifiable in evaluation.
-    if not body:
-        return [line]
-    words = body.split()
-    result = []
-    current = ""
-    for word in words:
-        if current and len(current) + 1 + len(word) > width:
-            result.append(current)
-            current = word
-        else:
-            current = (current + " " + word).lstrip()
-    if current:
-        result.append(current)
-    if note:
-        if result and len(result[-1]) + 1 + len(note) <= width:
-            result[-1] += " " + note
-        else:
-            result.append(note)
-    return result or [line]
-
-
 def chorus_index(stanzas, marked=None):
     """The stanza to repeat after every verse: a stored marker, else a single
     stanza labelled Chorus/Refrain. None when the song has no separate chorus."""
@@ -381,10 +378,8 @@ def _render_expansion(expansion, line_limit):
                 line = (line + " " + note).strip()
             else:
                 extra_lines.append(note)
-        wrapped = []
-        for value in [line] + extra_lines:
-            wrapped.extend(_wrap_line(value))
-        stanzas.setdefault(row["slide_index"], []).extend(wrapped)
+        # Slides wraps long lines itself; the font is sized for the wrapped rows.
+        stanzas.setdefault(row["slide_index"], []).extend([line] + extra_lines)
     if not stanzas:
         return []
     source = _source(expansion["record"], expansion["basis"])
@@ -497,10 +492,7 @@ def enrich_song_entries(plan, library, online=None):
             supplied = list(block["lines"])
             if supplied:
                 supplied[0] = _ENTRY_NUMBER.sub("", supplied[0])
-            lines = [
-                wrapped for line in supplied for physical in line.splitlines()
-                if physical.strip() for wrapped in _wrap_line(physical)
-            ]
+            lines = [physical.strip() for line in supplied for physical in line.splitlines() if physical.strip()]
             for part in (split_repeated_chorus(lines) if lines else []):
                 slides.append({
                     "section": block["section"], "lines": part,

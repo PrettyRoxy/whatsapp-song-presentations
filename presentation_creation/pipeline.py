@@ -119,7 +119,7 @@ def _env_path(name, default):
 
 
 KEYWORDS = ("song list", "praise and worship", "service")
-GENERATION_PROFILE = "library-song-expansion-v10-fitted-text"
+GENERATION_PROFILE = "library-song-expansion-v11-whole-lines"
 # WhatsApp member mentions arrive as "@" plus a phone number or linked ID;
 # group-wide ones as @all / @everyone. WhatsApp also inserts invisible
 # zero-width characters around mentions, which models drop when copying text.

@@ -247,8 +247,8 @@ that have a trigger word but no songs, and moving a service's older decks to the
 trash when a changed list makes a new one. A deck someone has edited is never trashed.
 
 **Hymn rules.** [config/hymn_rules.toml](config/hymn_rules.toml) holds the written rules for hymn
-slides: the "Verse 1" and "Chorus" headings, when a long chorus moves to its own slide,
-and the closing "Amen". They apply to numbered hymn files and to songs the message calls
+slides: the "Chorus" heading (verses have none, but can), when a long chorus moves to its own
+slide, and the closing "Amen". They apply to numbered hymn files and to songs the message calls
 a hymn. Edit a value there to change every hymn; the lyrics themselves never change.
 
 **Trigger words.** `python -m app.whatsapp_group.whatsapp_runner keywords` lists them;

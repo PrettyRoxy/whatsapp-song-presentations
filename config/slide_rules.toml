@@ -4,7 +4,7 @@
 #
 # Always true:
 # - Slides show lyrics only: no section names ("Praise", "Worship"), song titles or
-#   numbers. (Hymns also get Verse and Chorus headings.)
+#   numbers. (Hymns also get a Chorus heading.)
 # - Every verse starts a new slide, followed by the chorus. A verse is never split to
 #   save space, however long it is; its text gets smaller instead.
 # - Lyrics are never invented or reworded. Songs that can't be found keep the posted

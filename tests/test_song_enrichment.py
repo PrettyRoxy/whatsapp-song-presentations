@@ -40,7 +40,7 @@ class SongEnrichmentTests(unittest.TestCase):
             with self.subTest(posted=posted):
                 result = enrich_song_entries({"title": "", "songs": [{"section": "", "lines": [posted]}]}, library)
                 self.assertEqual(result["evaluation"]["entries"][0]["status"], "matched")
-                self.assertEqual(result["slides"][0]["lines"][1], "God sent His Son, they called Him Jesus")
+                self.assertEqual(result["slides"][0]["lines"][0], "God sent His Son, they called Him Jesus")
 
     def test_distinctive_opening_expands_entire_song_without_mutating_inputs(self):
         request = plan(("Praise", ["Silver lanterns guide our footsteps"]))

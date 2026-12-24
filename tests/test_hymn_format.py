@@ -37,6 +37,10 @@ def make(record, posted=None, section=""):
 
 
 class HymnLayoutTests(unittest.TestCase):
+    def test_the_projects_rules_show_no_verse_heading(self):
+        self.assertEqual([slide["lines"] for slide in hymn_slides([V1, CHORUS, V2], 1)],
+                         [[*V1, "Chorus", *CHORUS], [*V2, "Chorus", *CHORUS, "Amen"]])
+
     def test_every_way_a_file_marks_its_chorus_gives_the_same_slides(self):
         for name, stanzas in {
             "on every slide": [V1 + CHORUS, V2 + CHORUS, V3 + CHORUS],
@@ -95,13 +99,14 @@ class HymnPipelineTests(unittest.TestCase):
     def test_rules_apply_to_hymns_only_and_lyric_checks_still_pass(self):
         stored = [V1, ["Refrain", *CHORUS], V2, V3]
         result = make(hymn(stored))
-        self.assertEqual([slide["lines"] for slide in result["slides"]], SHOWN)
+        self.assertEqual([slide["lines"] for slide in result["slides"]],
+                         [[*V1, "Chorus", *CHORUS], [*V2, "Chorus", *CHORUS], [*V3, "Chorus", *CHORUS, "Amen"]])
         for key in ("source_fidelity", "completeness", "order_preserved", "repeats_preserved"):
             self.assertTrue(result["evaluation"][key], key)
         song = make(hymn([V1, V2], name="Lantern Morning.pptx"))
         self.assertEqual([slide["lines"] for slide in song["slides"]], [V1, V2])
-        self.assertEqual(make(hymn([V1, V2], name="Lantern Morning.pptx"), section="Hymn")["slides"][0]["lines"],
-                         ["Verse 1", *V1])
+        self.assertEqual(make(hymn([V1, V2], name="Lantern Morning.pptx"), section="Hymn")["slides"][1]["lines"],
+                         [*V2, "Amen"])
 
     def test_an_update_builds_on_lyrics_not_headings(self):
         slides = make(hymn([V1, ["Refrain", *CHORUS], V2]))["slides"]
@@ -110,7 +115,7 @@ class HymnPipelineTests(unittest.TestCase):
     def test_corrections_never_learn_headings_or_the_added_amen(self):
         content = make(hymn([V1 + CHORUS, V2 + CHORUS]))
         fixed = [list(slide["lines"]) for slide in content["slides"]]
-        fixed[1][1] = "Winter orchard waits in the silence"
+        fixed[1][0] = "Winter orchard waits in the silence"
 
         def learn(pages, deck):
             drive = FakeDrive({"deck1": {"name": "n", "modifiedTime": "t1"}})
@@ -131,7 +136,7 @@ class HymnPipelineTests(unittest.TestCase):
 
 class RulesFileTests(unittest.TestCase):
     def test_the_projects_rules_file_is_valid(self):
-        self.assertEqual(hymn_rules(), RULES)
+        self.assertEqual(hymn_rules(), {**RULES, "verse_label": ""})
 
     def test_mistakes_name_the_rule(self):
         good = 'verse_label = "V"\nchorus_label = "C"\nclosing_line = ""\n'

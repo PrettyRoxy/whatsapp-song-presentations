@@ -8,8 +8,8 @@
 # Always true: every verse starts a new slide, the chorus follows every verse, and the
 # hymn's number and title are not shown. The words themselves are never changed.
 
-# Heading above each verse; {number} counts the verses. Use "" for no heading.
-verse_label = "Verse {number}"
+# Heading above each verse. "" means no heading. To number the verses, use "Verse {number}".
+verse_label = ""
 
 # Heading above each chorus. It replaces "(REFRAIN)", "Refrain:" and similar labels
 # typed in the library file. Use "" for no heading.

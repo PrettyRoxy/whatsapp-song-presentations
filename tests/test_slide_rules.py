@@ -87,12 +87,14 @@ class SongListTests(unittest.TestCase):
     def test_only_messages_with_songs_count(self):
         nothing = {"evaluation": {"matched_count": 0}}
         for message in ("Christmas Service Programme\nOpening prayer\nBible reading by Sister Ada",
+                        "Sunday Service Programme\n1. Praise & Worship – led by A\n2. Hymn 256\n3. Offering – led by B",
                         "Service starts at 10 on the 25th", "We will sing hymns at the service"):
             self.assertFalse(pipeline.has_songs(message, nothing), message)
         for message in ("Sunday service\n1. Unknown new song", "Service\n*PRAISE*\nUnknown words",
                         "Service\n*HYMN* {*612*}", "Song  List\nUnknown words"):
             self.assertTrue(pipeline.has_songs(message, nothing), message)
         programme = "Christmas Service Programme"
+        self.assertTrue(pipeline.has_songs("Song list\n1. Opening prayer\n2. Offering", nothing))
         self.assertTrue(pipeline.has_songs(programme, {"evaluation": {"matched_count": 1}}))
         self.assertTrue(pipeline.has_songs(programme, {**nothing, "warnings": ["Online lyrics lookup failed: down"]}))
 

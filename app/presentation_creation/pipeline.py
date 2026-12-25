@@ -290,13 +290,15 @@ def says_song_list(message):
 
 def has_songs(message, content):
     """Whether a message is a song list: a song was found, or it is written like one."""
-    from app.song_processing.song_plan import is_song_heading
+    from app.song_processing.song_plan import is_programme, is_song_heading
 
     if found_songs(content):
         return True
     if any(warning.startswith("Online lyrics lookup failed") for warning in content.get("warnings", [])):
         return True  # Not everything could be checked, so do not drop the message.
-    return says_song_list(message) or any(is_song_heading(line) for line in message.splitlines())
+    # A programme can be numbered, or list "Hymn 256" and "Praise and Worship", without any song's words.
+    return says_song_list(message) or (
+        not is_programme(message) and any(is_song_heading(line) for line in message.splitlines()))
 
 
 def can_change_deck(message, content, base):

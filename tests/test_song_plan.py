@@ -5,6 +5,7 @@ from app.song_processing.song_plan import (
     asks_for_change,
     check_plan_coverage,
     is_hymn_list,
+    is_programme,
     is_whole_list,
     merge_split_songs,
     restore_titles,
@@ -21,6 +22,16 @@ class UpdateMessageTests(unittest.TestCase):
                         "Song list\n1. A\n2. B"):
             self.assertTrue(is_whole_list(message), message)
         self.assertFalse(is_whole_list("Song list\nWay Maker"))
+
+    def test_programmes_are_told_apart_from_songs(self):
+        for message in ("*Christmas Service Programme*\n\n Praise & Worship – led by A\n\nOffering – led by B",
+                        "Sunday Service\n1. Opening prayer\n2. Hymn 256\n3. Sermon - Pastor",
+                        "Order of Service\nPraise and Worship\n*Bible reading:* Luke 2"):
+            self.assertTrue(is_programme(message), message)
+        for message in ("Christmas programme songs\n1. Way Maker\n2. Joy to the World",
+                        "Service\nPraise\nOffering my life to You\nWord of God speak\nThanksgiving belongs to You",
+                        "Sunday Service\n1. Prayer is the key\n2. The Grace of God has found me"):
+            self.assertFalse(is_programme(message), message)
 
     def test_hymn_lists_are_told_apart_from_song_lists(self):
         for message in ("*SERVICE*\n\n*HYMN* {*256*} - BECAUSE HE LIVES\nGod sent His son",

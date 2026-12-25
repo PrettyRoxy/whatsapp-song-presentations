@@ -96,6 +96,9 @@ run unattended and explain itself in plain language.
    flagged). The constants were fitted to the choir's own reference decks.
 7. **Publishing.** The deck and report go into a dated folder, using the date in
    the message heading or, failing that, the coming Sunday.
+   They are named like `12-27-2026 Songs` or `12-27-2026 Hymns`, with reports in a
+   `Reports` subfolder. The day after a service, the worker moves its folder to
+   `Past Services/<year>`; other folders are never touched.
 
 ### Song memory in Google Drive
 

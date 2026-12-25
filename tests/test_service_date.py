@@ -2,7 +2,7 @@ import unittest
 from datetime import date
 
 from app.presentation_creation.google_slides import FOLDER_MIME, GoogleSlidesPublisher
-from app.presentation_creation.service_date import service_date, service_folder_name
+from app.presentation_creation.service_date import folder_date, folder_name, service_date, service_folder_name
 
 TODAY = date(2026, 12, 14)  # a Monday
 
@@ -67,10 +67,22 @@ class FolderDrive:
     def list(self, **kwargs):
         self.queries.append(kwargs["q"])
         return Request(lambda: {"files": [
-            {"id": f["id"]} for f in self.folders
-            if f"name = '{f['name']}'" in kwargs["q"] and f"'{f['parent']}' in parents" in kwargs["q"]
+            {"id": f["id"], "name": f["name"]} for f in self.folders
+            if (f"name = '{f['name']}'" in kwargs["q"] or "name = " not in kwargs["q"])
+            and f"'{f['parent']}' in parents" in kwargs["q"]
             and FOLDER_MIME in kwargs["q"] and "trashed = false" in kwargs["q"]
-        ][:1]})
+        ][:kwargs["pageSize"]]})
+
+    def update(self, fileId, addParents, removeParents, **_):
+        def apply():
+            folder = next(f for f in self.folders if f["id"] == fileId)
+            assert folder["parent"] == removeParents
+            folder["parent"] = addParents
+        return Request(apply)
+
+    def path(self, folder_id):
+        folder = next((f for f in self.folders if f["id"] == folder_id), None)
+        return self.path(folder["parent"]) + "/" + folder["name"] if folder else folder_id
 
     def create(self, **kwargs):
         def apply():
@@ -80,6 +92,39 @@ class FolderDrive:
             self.folders.append(folder)
             return {"id": folder["id"]}
         return Request(apply)
+
+
+class ServiceFolderTests(unittest.TestCase):
+    def test_folder_names_say_which_service_it_is(self):
+        for day, name in {date(2026, 12, 27): "12-27-2026 Sunday Service",
+                          date(2026, 12, 25): "12-25-2026 Christmas Service",
+                          date(2026, 12, 31): "12-31-2026 Thursday Service"}.items():
+            self.assertEqual(folder_name(day), name)
+            self.assertEqual(folder_date(name), day)
+        for name in ("Templates", "Nov 30th Service", "13-40-2026 Sunday Service", "12-27-2026 photos"):
+            self.assertIsNone(folder_date(name))
+
+    def test_past_services_are_filed_by_year_and_nothing_else_moves(self):
+        names = ("12-20-2026 Sunday Service", "01-05-2025 Sunday Service", "12-27-2026 Sunday Service", "Templates")
+        drive = FolderDrive([{"id": name, "name": name, "parent": "root"} for name in names])
+        publisher = GoogleSlidesPublisher(drive, None)
+        self.assertEqual(publisher.move_past_services("root", date(2026, 12, 27)), list(names[:2]))
+        self.assertEqual(publisher.move_past_services("root", date(2026, 12, 27)), [])
+        self.assertEqual([drive.path(name) for name in names], [
+            "root/Past Services/2026/12-20-2026 Sunday Service", "root/Past Services/2025/01-05-2025 Sunday Service",
+            "root/12-27-2026 Sunday Service", "root/Templates"])
+        # A late change goes to the filed folder; a coming service starts at the top.
+        self.assertEqual(publisher.service_folder("root", date(2026, 12, 20), date(2026, 12, 27)), names[0])
+        self.assertEqual(drive.path(publisher.service_folder("root", date(2027, 1, 3), date(2026, 12, 27))),
+                         "root/01-03-2027 Sunday Service")
+
+    def test_two_folders_for_one_service_are_left_alone(self):
+        name = "12-20-2026 Sunday Service"
+        drive = FolderDrive([{"id": "past", "name": "Past Services", "parent": "root"},
+                             {"id": "year", "name": "2026", "parent": "past"},
+                             {"id": "filed", "name": name, "parent": "year"},
+                             {"id": "top", "name": name, "parent": "root"}])
+        self.assertEqual(GoogleSlidesPublisher(drive, None).move_past_services("root", date(2026, 12, 27)), [])
 
 
 class SubfolderTests(unittest.TestCase):

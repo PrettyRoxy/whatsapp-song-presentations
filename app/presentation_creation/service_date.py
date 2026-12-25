@@ -9,8 +9,9 @@ import os
 import re
 from datetime import UTC, date, datetime, timedelta
 
-FOLDER_FORMAT = "{:%m-%d-%Y} Sunday Service"
+_FOLDER = re.compile(r"(\d\d)-(\d\d)-(\d{4}) .*Service")
 
+_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 _MONTHS = {name: number for number, names in enumerate((
     ("jan", "january"), ("feb", "february"), ("mar", "march"), ("apr", "april"),
     ("may",), ("jun", "june"), ("jul", "july"), ("aug", "august"),
@@ -89,8 +90,23 @@ def service_date(message, today=None):
     return date_in_heading(heading, today) or next_sunday(today)
 
 
+def folder_name(day):
+    """e.g. "12-27-2026 Sunday Service" or "12-25-2026 Christmas Service"."""
+    kind = {(12, 24): "Christmas Eve", (12, 25): "Christmas"}.get((day.month, day.day)) or _WEEKDAYS[day.weekday()]
+    return f"{day:%m-%d-%Y} {kind} Service"
+
+
+def folder_date(name):
+    """The date of a service folder; None for any other folder."""
+    match = _FOLDER.fullmatch(name)
+    try:
+        return date(int(match[3]), int(match[1]), int(match[2])) if match else None
+    except ValueError:
+        return None
+
+
 def service_folder_name(message, today=None):
-    return FOLDER_FORMAT.format(service_date(message, today))
+    return folder_name(service_date(message, today))
 
 
 def is_for_service(day, set_name, presentation):

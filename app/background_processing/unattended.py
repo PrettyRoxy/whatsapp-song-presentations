@@ -34,6 +34,8 @@ from contextlib import contextmanager
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from app.presentation_creation.service_date import local_day
+
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_STATE = Path(os.environ.get("SONG_RUNTIME_DIR") or ROOT / "runtime")
 
@@ -298,6 +300,20 @@ def publish_job(job, timeout=1800):
     return "completed", result, None
 
 
+def tidy_drive(logger, timeout=300):
+    """File past services in Drive; False if it should be tried again later."""
+    command = [sys.executable, "-B", "-m", "app.presentation_creation.pipeline", "--tidy"]
+    environment = dict(os.environ, PYTHONIOENCODING="utf-8", SONG_RUNNER_UNATTENDED="1")
+    try:
+        process = _run_contained(command, "", environment, timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        logger.warning("Could not tidy the Drive folder: %s", type(error).__name__)
+        return False
+    logger.info("Tidied the Drive folder: %s",
+                process.stdout.strip() if process.returncode == 0 else process.stderr.strip()[-500:])
+    return process.returncode == 0
+
+
 def run_worker(state, once=False):
     with worker_lock(state):
         # Keep the Windows Job Object handle referenced for the process lifetime;
@@ -312,11 +328,18 @@ def run_worker(state, once=False):
         try:
             recovered = recover_interrupted(connection)
             logger.info("Worker started; interrupted jobs requiring review: %s", recovered)
+            tidied, tidy_at = None, 0
             while True:
                 job = claim_next(connection)
                 if job is None:
                     if once:
                         break
+                    if local_day() != tidied and time.monotonic() >= tidy_at:  # Once a day, when idle.
+                        today = local_day()
+                        if tidy_drive(logger):
+                            tidied = today
+                        else:
+                            tidy_at = time.monotonic() + 3600
                     time.sleep(2)
                     continue
                 logger.info("Job %s started", job["id"])

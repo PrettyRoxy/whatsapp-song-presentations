@@ -428,11 +428,30 @@ def generate_slide_content(message, previous_content=None, library=None, online_
     return validate_slide_content(content, source)
 
 
+def read_settings(path):
+    settings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if not isinstance(settings, dict):
+        raise ValueError("Google publishing settings must be a JSON object.")
+    return settings
+
+
+def tidy_drive(args):
+    """File the folders of services that are over under Past Services."""
+    from app.presentation_creation.google_slides import connect_google
+    from app.presentation_creation.service_date import local_day
+
+    settings = read_settings(args.settings)
+    folder_id = args.folder_id or settings.get("folder_id")
+    if not folder_id or not settings.get("service_folders", True):
+        return {"moved": []}
+    return {"moved": connect_google(args.credentials, args.token).move_past_services(folder_id, local_day())}
+
+
 def publish_message(message, args):
     """Skip unchanged content, otherwise save a new styled revision in Drive."""
     from app.presentation_creation.google_slides import connect_google
     from app.presentation_creation.presentation_history import PresentationHistory
-    from app.presentation_creation.service_date import FOLDER_FORMAT, is_for_service, local_day, service_date
+    from app.presentation_creation.service_date import is_for_service, local_day, service_date
     from app.song_processing.song_plan import asks_for_change, is_hymn_list, is_whole_list
 
     hymns = is_hymn_list(message)
@@ -482,11 +501,7 @@ def publish_message(message, args):
             built_on = previous["version"]
         base = next((record["content"] for record in history.older_records(set_name, math.inf)
                      if record["version"] == built_on), None)
-        settings = {}
-        if args.settings.is_file():
-            settings = json.loads(args.settings.read_text(encoding="utf-8"))
-            if not isinstance(settings, dict):
-                raise ValueError("Google publishing settings must be a JSON object.")
+        settings = read_settings(args.settings)
         template_id = args.template_id or settings.get("template_id")
         folder_id = args.folder_id or settings.get("folder_id")
         library_folder_id = settings.get("library_folder_id")
@@ -542,12 +557,16 @@ def publish_message(message, args):
         if existing:
             return {"status": "unchanged", **existing["presentation"], "version": existing["version"]}
         version = previous["version"] + 1 if previous else 1
-        name = set_name if version == 1 else f"{set_name} — revision {version}"
+        name = f"{service_day:%m-%d-%Y} {'Hymns' if hymns else 'Songs'}"
+        if not trash_old and version > 1:
+            name += f" (version {version})"
+        reports_folder = None
         if settings.get("service_folders", True):
             # e.g. "12-20-2026 Sunday Service" inside the output folder.
-            folder_id = publisher.subfolder(folder_id, FOLDER_FORMAT.format(service_day))
+            folder_id = publisher.service_folder(folder_id, service_day, local_day())
+            reports_folder = "Reports"
         presentation = publisher.publish(
-            content, template_id, folder_id, name)
+            content, template_id, folder_id, name, reports_folder)
         presentation.update(service_date=service_day.isoformat(), posted_at=posted_at, built_on=built_on,
                             hymns=hymns)
         if library_folder_id:
@@ -579,6 +598,8 @@ def main():
                       help="Save slide-content JSON here")
     mode.add_argument("--publish", action="store_true",
                       help="Save an editable presentation to Drive")
+    mode.add_argument("--tidy", action="store_true",
+                      help="Move folders of past services into Past Services in Drive")
     parser.add_argument("--check", action="store_true",
                         help="Check keywords without an API call")
     parser.add_argument(
@@ -602,6 +623,9 @@ def main():
     if args.set_name and not args.publish:
         parser.error("--set-name requires --publish")
     try:
+        if args.tidy:
+            print(json.dumps(tidy_drive(args), ensure_ascii=False))
+            return 0
         if args.message_file:
             message = args.message_file.read_text(encoding="utf-8-sig")
         else:

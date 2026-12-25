@@ -11,7 +11,10 @@
 #   after the message was posted. Another list for the same date updates that service's
 #   deck in the same folder; lists for other dates never touch it. "Christmas Service"
 #   means December 25.
-# - Hymns and songs posted as separate lists for one service keep separate decks.
+# - Hymns and songs posted as separate lists for one service keep separate decks, named
+#   like "12-27-2026 Hymns" and "12-27-2026 Songs", with their reports in a Reports folder.
+# - Coming services are at the top of the Drive folder. The day after, a service's folder
+#   moves to "Past Services", under its year.
 # - Lyrics are never invented or reworded. Songs that can't be found keep the posted
 #   words, and the report says so.
 

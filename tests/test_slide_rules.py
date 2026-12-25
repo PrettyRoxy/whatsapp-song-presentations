@@ -96,6 +96,9 @@ class SongListTests(unittest.TestCase):
         programme = "Christmas Service Programme"
         self.assertTrue(pipeline.has_songs("Song list\n1. Opening prayer\n2. Offering", nothing))
         self.assertTrue(pipeline.has_songs(programme, {"evaluation": {"matched_count": 1}}))
+        guessed = {"evaluation": {"matched_count": 1, "unmatched_count": 1, "title_guess_entries": [0]}}
+        self.assertFalse(pipeline.has_songs(programme, guessed))  # "Welcome" is also a song's title.
+        self.assertFalse(pipeline.can_change_deck(programme, guessed, {"evaluation": {"unmatched_count": 1}}))
         self.assertTrue(pipeline.has_songs(programme, {**nothing, "warnings": ["Online lyrics lookup failed: down"]}))
 
 

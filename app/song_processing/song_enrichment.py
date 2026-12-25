@@ -1,7 +1,8 @@
 """Conservative, source-only song expansion; no model or network calls.
 
 A title must name a distinguishable stored title, or an excerpt must contain at
-least five contiguous source words (three distinct non-generic words). Punctuation, case,
+least five contiguous source words (three distinct non-generic words). Failing that, a
+short or misspelled title is used when one stored song fits, and flagged. Punctuation, case,
 and canonical Unicode differences are ignored for matching, not for display.
 Ambiguous versions and conflicts remain verbatim excerpts with warnings. This
 is evidence of fidelity to the imported files, not universal lyric accuracy.
@@ -189,6 +190,64 @@ def _fuller_propresenter_copy(group, other):
                     for record in group["records"] for copy in other["records"]))
 
 
+def _narrow(candidates):
+    # A deck containing another candidate's entire stored song is a medley or
+    # service collection, not a separate version: prefer the standalone song.
+    # A ProPresenter song that contains a shorter copy of itself is not a medley.
+    found = {id(c["group"]): c["group"] for c in candidates if not c.get("conflict")}
+    collections = {key for key, group in found.items() if any(
+        other is not group and len(group["words"]) > len(other["words"])
+        and _positions(group["words"], other["words"]) and not _fuller_propresenter_copy(group, other)
+        for other in found.values())}
+    candidates = [c for c in candidates if c.get("conflict") or id(c["group"]) not in collections]
+    # ProPresenter is the choir's main library: its copy of a song beats any other copy.
+    preferred = [c["record"] for c in candidates if not c.get("conflict") and is_propresenter(c["record"])]
+    return [c for c in candidates if c.get("conflict") or is_propresenter(c["record"])
+                  or not any(same_song(c["record"], record) for record in preferred)]
+
+
+SHORT_TITLE = "short title"
+SIMILAR_TITLE = "similar title"
+TITLE_GUESSES = (SHORT_TITLE, SIMILAR_TITLE)
+
+
+def _misspelled(posted, title):
+    """The same words in the same order, with a few spelled differently. An added or
+    missing word is a different title ("Lord you are good" / "Lord you are so good")."""
+    if len(posted) != len(title) or len("".join(title)) < 8:
+        return False
+    changed = [pair for pair in zip(posted, title, strict=True) if pair[0] != pair[1] and set(pair) != {"o", "oh"}]
+    return len(changed) <= max(1, len(title) // 3) and all(
+        min(map(len, pair)) >= 4 and pair[0][0] == pair[1][0]
+        and SequenceMatcher(None, *pair, autojunk=False).ratio() >= .75 for pair in changed)
+
+
+def _match_title(lines, groups):
+    """Last resort for a posted title that is too short or misspelled to be sure of:
+    accept it only when one stored song fits and holds any other posted lines."""
+    body, note = _repeat_parts(_ENTRY_NUMBER.sub("", lines[0])) if lines else ("", "")
+    keys = [key for key in _title_keys(_tokens(body)) if sum(map(str.isalpha, "".join(key))) >= 4]
+    parts = [{"body": "", "words": [], "note": note}]
+    for line in lines[1:]:
+        text, line_note = _repeat_parts(line)
+        parts.append({"body": text, "words": _tokens(text), "note": line_note})
+    words = [word for part in parts for word in part["words"]]
+    for basis, same in ((SHORT_TITLE, lambda key, title: key == title), (SIMILAR_TITLE, _misspelled)):
+        candidates = []
+        for group in groups:
+            starts = _positions(group["words"], words)
+            candidates.extend(
+                {"group": group, "record": record, "parts": parts, "start": starts[0], "basis": basis}
+                for record in group["records"] if starts
+                and any(same(key, title) for key in keys for title in _titles(record)))
+        candidates = _narrow(candidates)
+        if len({candidate["group"]["identity"] for candidate in candidates}) > 1:
+            return None, "ambiguous stored lyric versions"
+        if candidates:
+            return candidates[0], None
+    return None, None
+
+
 def _match(lines, groups, previous):
     title_candidates = []
     opening_candidates = []
@@ -218,19 +277,7 @@ def _match(lines, groups, previous):
                              for part in parts) and not starts:
                 conflict = True
     candidates = title_candidates or opening_candidates
-    # A deck containing another candidate's entire stored song is a medley or
-    # service collection, not a separate version: prefer the standalone song.
-    # A ProPresenter song that contains a shorter copy of itself is not a medley.
-    found = {id(c["group"]): c["group"] for c in candidates if not c.get("conflict")}
-    collections = {key for key, group in found.items() if any(
-        other is not group and len(group["words"]) > len(other["words"])
-        and _positions(group["words"], other["words"]) and not _fuller_propresenter_copy(group, other)
-        for other in found.values())}
-    candidates = [c for c in candidates if c.get("conflict") or id(c["group"]) not in collections]
-    # ProPresenter is the choir's main library: its copy of a song beats any other copy.
-    preferred = [c["record"] for c in candidates if not c.get("conflict") and is_propresenter(c["record"])]
-    candidates = [c for c in candidates if c.get("conflict") or is_propresenter(c["record"])
-                  or not any(same_song(c["record"], record) for record in preferred)]
+    candidates = _narrow(candidates)
     valid = [candidate for candidate in candidates if not candidate.get("conflict")]
     identities = {candidate["group"]["identity"] for candidate in valid}
     # Title conflict markers count as versions too: never silently disregard them.
@@ -475,6 +522,7 @@ def enrich_song_entries(plan, library, online=None):
     ambiguous = []
     conflicts = []
     online_entries = []
+    title_guesses = []
     entries = []
     previous = None
     for index, entry in enumerate(plan.get("songs", [])):
@@ -494,6 +542,25 @@ def enrich_song_entries(plan, library, online=None):
         if match is None and "ambiguous" not in reason and "conflict" not in reason:
             match, reason = stored, stored_reason
             origin = "library"
+        if match is None and "ambiguous" not in reason and "conflict" not in reason:
+            guess, unclear = _match_title(lines, groups)
+            if guess:
+                # Lyrics a person corrected come before the library file here too.
+                corrected = next(((group, song) for group in memory for song in group["records"]
+                                  if song.get("origin") == "learned" and same_song(song, guess["record"])
+                                  and _positions(group["words"], [word for part in guess["parts"]
+                                                                  for word in part["words"]])), None)
+                if corrected:
+                    group, song = corrected
+                    words = [word for part in guess["parts"] for word in part["words"]]
+                    guess = {**guess, "group": group, "record": song, "start": _positions(group["words"], words)[0]}
+                    origin = "memory"
+            elif not unclear:
+                guess, unclear = _match_title(lines, memory)
+                origin = "memory"
+            if guess or unclear:
+                match, reason = guess, unclear
+                title_guesses.append(index)
         if match and match["record"].get("origin") == "online":
             origin = "online"
         if match is None and "ambiguous" not in reason and "conflict" not in reason and online.get(index):
@@ -516,6 +583,9 @@ def enrich_song_entries(plan, library, online=None):
             online_entries.append(index)
             warnings.append(f"Song entry {index + 1} ({section or 'unlabelled'}): full lyrics found online "
                             f"({match['record']['name']}, lrclib.net); check before projecting.")
+        elif match["basis"] in TITLE_GUESSES:
+            warnings.append(f"Song entry {index + 1} ({section or 'unlabelled'}): matched by {match['basis']} only "
+                            f"({match['record'].get('title', '')}); check it is the right song.")
         if adjacent and adjacent["group"]["identity"] == match["group"]["identity"]:
             expansion = adjacent
         else:
@@ -588,7 +658,7 @@ def enrich_song_entries(plan, library, online=None):
         "matched_count": len(entries) - len(unresolved), "unmatched_count": len(unresolved) - len(ambiguous),
         "ambiguous_count": len(ambiguous), "conflict_count": len(conflicts), "online_count": len(online_entries),
         "unresolved_entries": unresolved, "ambiguous_entries": ambiguous, "conflicting_entries": conflicts,
-        "online_entries": online_entries,
+        "online_entries": online_entries, "title_guess_entries": title_guesses,
         "entries": entries, "checks": checks, "readability_risks": risks,
         "source_fidelity": all(check["source_fidelity"] for check in checks),
         "completeness": not unresolved and all(check["completeness"] for check in checks),
@@ -597,7 +667,7 @@ def enrich_song_entries(plan, library, online=None):
     }
     evaluation["complete"] = not unresolved and all(
         evaluation[key] for key in ("source_fidelity", "completeness", "order_preserved", "repeats_preserved"))
-    evaluation["needs_review"] = not evaluation["complete"] or bool(risks) or bool(online_entries)
+    evaluation["needs_review"] = not evaluation["complete"] or bool(risks) or bool(online_entries or title_guesses)
     if any(not evaluation[key] for key in
            ("source_fidelity", "completeness", "order_preserved", "repeats_preserved")):
         warnings.append("Deterministic source/repetition checks need review; consult the per-entry evaluation.")

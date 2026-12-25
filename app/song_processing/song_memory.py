@@ -5,7 +5,7 @@ import json
 from difflib import SequenceMatcher
 from io import BytesIO
 
-from app.song_processing.song_enrichment import _key, _lyric_tokens, is_propresenter, same_song
+from app.song_processing.song_enrichment import TITLE_GUESSES, _key, _lyric_tokens, is_propresenter, same_song
 
 FILE_NAME = "Song Memory.json"
 _CHECKS = ("source_fidelity", "completeness", "order_preserved", "repeats_preserved")
@@ -184,8 +184,8 @@ class SongMemory:
         checks = (content.get("evaluation") or {}).get("checks", [])
         for source in content.get("sources", []):
             sid = source["id"]
-            if sid.startswith("memory:"):
-                continue
+            if sid.startswith("memory:") or source.get("match_basis") in TITLE_GUESSES:
+                continue  # A guess is not remembered, so it stays flagged until a person corrects it.
             passed = [check for check in checks if check.get("source_id") == sid]
             if not passed or not all(check.get(key) is True for check in passed for key in _CHECKS):
                 continue

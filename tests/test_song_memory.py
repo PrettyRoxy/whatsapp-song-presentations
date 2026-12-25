@@ -119,6 +119,10 @@ class SongMemoryTests(unittest.TestCase):
                     self.assertEqual([song["slides"] for song in memory.songs], [[words]])
                 self.assertEqual(memory.warnings, [])
 
+    def test_a_guessed_title_is_not_remembered(self):
+        self.memory.capture(expand(["Grace"], [dict(SOURCE, title="Grace", name="Grace.pro")]))
+        self.assertEqual(self.memory.songs, [])
+
     def test_corrected_lyrics_beat_the_propresenter_file(self):
         corrected = FULL[:-1] + ["We lift our voices higher"]
         pro = dict(SOURCE, id="pro", name="Bright Morning.pro")

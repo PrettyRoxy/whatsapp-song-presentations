@@ -47,6 +47,22 @@ def is_song_heading(line):
                 or _text(text).casefold() in _SECTIONS)
 
 
+def is_hymn_list(message):
+    """Only hymns: each numbered song or heading is marked as a hymn or under a Hymns heading."""
+    heading, *lines = message.strip().splitlines() or [""]
+    in_hymns = bool(re.search(r"\bhymns?\b", heading, re.IGNORECASE)
+                    and not re.search(r"\bsongs?\b", heading, re.IGNORECASE))
+    found = in_hymns
+    for line in lines:
+        text = _text(re.sub(r"[*_~:]", " ", line))
+        if re.match(r"^\W*hymns?\b(?!\s+medley)", _NUMBER.sub("", text), re.IGNORECASE):
+            found = True
+            in_hymns = in_hymns or bool(re.fullmatch(r"\W*hymns?\W*", text, re.IGNORECASE))
+        elif text.casefold() in _SECTIONS or (_NUMBER.match(text) and not in_hymns):
+            return False
+    return found
+
+
 _CHANGE = r"(?:add(?:ing|ed|itional)?|also|extra|more|plus|remove|delete|drop|replace|swap|change|instead)\b"
 
 

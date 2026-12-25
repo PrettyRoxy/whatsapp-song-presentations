@@ -27,7 +27,8 @@ slides, not the other example pages. Check text-box fit when changing the templa
 or processing unusually long lyrics; a fixed reference cannot guarantee every fit.
 Originals and revisions are tracked in presentation_history.sqlite3.
 A date in the first message line (else the coming Sunday) identifies the service;
-another list for the same service updates its deck. Use --set-name with the original
+another list for the same service updates its deck (hymn lists and song lists have
+separate decks). Use --set-name with the original
 heading to target another set. Ambiguous updates fail for
 review instead of guessing. Protect credentials.json, token.json and the history.
 Publishing also reads library_folder_id from the settings. Matching songs use all
@@ -112,7 +113,6 @@ import sqlite3
 import sys
 import time
 from datetime import date
-from functools import partial
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -433,8 +433,9 @@ def publish_message(message, args):
     from app.presentation_creation.google_slides import connect_google
     from app.presentation_creation.presentation_history import PresentationHistory
     from app.presentation_creation.service_date import FOLDER_FORMAT, is_for_service, local_day, service_date
-    from app.song_processing.song_plan import is_whole_list
+    from app.song_processing.song_plan import asks_for_change, is_hymn_list, is_whole_list
 
+    hymns = is_hymn_list(message)
     posted_at = time.time() if args.posted_at is None else args.posted_at
     with PresentationHistory(args.history) as history:
         if args.set_name:
@@ -445,12 +446,21 @@ def publish_message(message, args):
         else:
             # A list for a service that already has a deck updates it, whatever its first line says.
             service_day = service_date(message, local_day(posted_at))
-            set_name = history.find_set(partial(is_for_service, service_day))
+            # Hymns and songs posted as separate lists keep separate decks.
+            set_name = history.find_set(lambda name, deck, posted: is_for_service(service_day, name, deck)
+                                        and deck.get("hymns", is_hymn_list(posted)) == hymns)
+            if set_name is None and asks_for_change(message):  # e.g. a hymn to add to the songs' deck
+                set_name = history.find_set(lambda name, deck, _: is_for_service(service_day, name, deck))
             if set_name is None:
-                set_name = message.strip().splitlines()[0].strip()
-                if history.lookup(set_name):  # e.g. "Song list", used for another week's service
-                    set_name = f"{set_name} ({service_day:%m-%d-%Y})"
+                heading = message.strip().splitlines()[0].strip()
+                day = f"{service_day:%m-%d-%Y}"
+                # The heading may be taken, e.g. "Song list" for another week's service.
+                set_name = next(name for name in (
+                    heading, f"{heading} ({day})", f"{heading} ({day} {'hymns' if hymns else 'songs'})",
+                ) if not history.lookup(name))
             previous = history.lookup(set_name)
+        if previous:
+            hymns = previous["presentation"].get("hymns", is_hymn_list(previous["message"]))
         if not matches_keywords(message) and previous is None:
             raise ValueError(
                 "No saved song set matches --set-name; supply its original heading.")
@@ -538,7 +548,8 @@ def publish_message(message, args):
             folder_id = publisher.subfolder(folder_id, FOLDER_FORMAT.format(service_day))
         presentation = publisher.publish(
             content, template_id, folder_id, name)
-        presentation.update(service_date=service_day.isoformat(), posted_at=posted_at, built_on=built_on)
+        presentation.update(service_date=service_day.isoformat(), posted_at=posted_at, built_on=built_on,
+                            hymns=hymns)
         if library_folder_id:
             memory.capture(content)
             save_memory(memory, learned_path)

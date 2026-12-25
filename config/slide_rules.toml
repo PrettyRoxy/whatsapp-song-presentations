@@ -9,7 +9,9 @@
 #   save space, however long it is; its text gets smaller instead.
 # - Lists are matched by service date: the date in the first line, or else the Sunday
 #   after the message was posted. Another list for the same date updates that service's
-#   deck in the same folder; lists for other dates never touch it.
+#   deck in the same folder; lists for other dates never touch it. "Christmas Service"
+#   means December 25.
+# - Hymns and songs posted as separate lists for one service keep separate decks.
 # - Lyrics are never invented or reworded. Songs that can't be found keep the posted
 #   words, and the report says so.
 

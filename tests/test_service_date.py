@@ -21,6 +21,15 @@ class ServiceDateTests(unittest.TestCase):
             with self.subTest(heading=heading):
                 self.assertEqual(service_date(heading + "\n1. Song", TODAY), expected)
 
+    def test_christmas_services_are_on_their_day(self):
+        for heading, expected in {"Christmas Service Song List": date(2026, 12, 25),
+                                  "XMAS DAY songs": date(2026, 12, 25),
+                                  "Christmas Eve service": date(2026, 12, 24),
+                                  "Christmas service, 27 December": date(2026, 12, 27),
+                                  "Christmas carol service": date(2026, 12, 20)}.items():
+            with self.subTest(heading=heading):
+                self.assertEqual(service_date(heading, TODAY), expected)
+
     def test_year_is_the_one_nearest_today(self):
         self.assertEqual(service_date("Jan 3 Song List", TODAY), date(2027, 1, 3))
         self.assertEqual(service_date("Nov 30th Song List", TODAY), date(2026, 11, 30))

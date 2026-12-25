@@ -4,6 +4,7 @@ import unittest
 from app.song_processing.song_plan import (
     asks_for_change,
     check_plan_coverage,
+    is_hymn_list,
     is_whole_list,
     merge_split_songs,
     restore_titles,
@@ -20,6 +21,16 @@ class UpdateMessageTests(unittest.TestCase):
                         "Song list\n1. A\n2. B"):
             self.assertTrue(is_whole_list(message), message)
         self.assertFalse(is_whole_list("Song list\nWay Maker"))
+
+    def test_hymn_lists_are_told_apart_from_song_lists(self):
+        for message in ("*SERVICE*\n\n*HYMN* {*256*} - BECAUSE HE LIVES\nGod sent His son",
+                        "Hymns for Sunday\n1. Holy, Holy",
+                        "Song list\n1. Hymn 256\n2) *Hymn 300* - Title",
+                        "Service\nHYMNS:\n1. Holy, Holy\n2. Amazing Grace"):
+            self.assertTrue(is_hymn_list(message), message)
+        for message in ("Song list\n1. Way Maker", "Song list\nHymn 256\nPraise\nYou are good", "Songs and hymns\n1. A",
+                        "Song list\n1. Hymn 256\n2. Way Maker", "Song list\nHymn medley", "Song list\nSing a hymn"):
+            self.assertFalse(is_hymn_list(message), message)
 
     def test_a_title_returned_as_an_empty_section_is_kept_as_the_song(self):
         lyrics = {"section": "Praise", "lines": ["You are good"]}

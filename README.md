@@ -235,7 +235,8 @@ npm ci
 
 **Everyday use.** Post a list containing "song list", "praise and worship" or "service"
 with the service date in the first line, such as `Sunday 13 December Song List` (without a
-date it is for the coming Sunday). Another list for the same date updates that service's deck. Check progress with
+date it is for the coming Sunday). Another list for the same date updates that service's deck; a list of only hymns has
+a deck of its own. Check progress with
 `python -m app.background_processing.unattended status` and
 `python -m app.whatsapp_group.whatsapp_runner status`. A job in `review` may already
 have produced output; check Drive before running

@@ -77,7 +77,10 @@ run unattended and explain itself in plain language.
    under generic headings like "Praise" are left apart.
 4. **Library expansion.** A partial song is filled in from song memory first,
    then the Drive library, when a distinctive line or exact title identifies
-   a single song. Conflicts and ambiguous versions stay flagged for review.
+   a single song. When a song is in the library as both ProPresenter and
+   PowerPoint, the ProPresenter copy is used, unless someone corrected the
+   lyrics in a deck. Other conflicts and ambiguous versions stay flagged for
+   review.
 5. **Songs not in the library.** Gemini names the song (title and artist) from
    the posted lines, and the full lyrics are fetched from the free
    [LRCLIB](https://lrclib.net) database. They are used only when the posted

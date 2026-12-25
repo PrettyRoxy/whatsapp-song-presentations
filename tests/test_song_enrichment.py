@@ -91,6 +91,49 @@ class SongEnrichmentTests(unittest.TestCase):
         self.assertEqual(lyrics(result)[-1], "We will carry hope together")
         self.assertEqual(result["evaluation"]["unresolved_entries"], [])
 
+    def test_propresenter_copy_beats_powerpoint_copies(self):
+        first, second = self.original["slides"]
+        powerpoints = {
+            "identical": [first, second],
+            "one word differs": [first, ["Morning paints the distant hillside", "We shall carry hope together"]],
+            "verse missing": [first],
+            "extra verse": [first, second, ["Evening gathers every traveller home"]],
+        }
+        for case, slides in powerpoints.items():
+            copy_ = dict(song("ppt", "Lantern River", slides), name="#134- Lantern River.pptx")
+            for posted in (first[0], "Lantern River"):
+                for songs in ([copy_, self.original], [self.original, copy_]):
+                    with self.subTest(case=case, posted=posted, first=songs[0]["id"]):
+                        result = enrich_song_entries(plan(("Praise", [posted])), {"songs": songs})
+                        self.assertEqual([source["id"] for source in result["sources"]], ["river"])
+                        self.assertEqual([slide["lines"] for slide in result["slides"]], [first, second])
+
+    def test_propresenter_copy_wins_under_another_title_only_for_the_same_song(self):
+        first, second = self.original["slides"]
+        for slides, expected in (([first, ["Morning paints the distant hillside", "We shall carry hope together"]],
+                                  ["river"]),
+                                 ([first, ["A different ending waits beyond us tonight"]], [])):
+            other = dict(song("ppt", "Silver Lanterns", slides), name="Silver Lanterns.pptx")
+            with self.subTest(expected=expected):
+                result = enrich_song_entries(plan(("Praise", [first[0]])), {"songs": [other, self.original]})
+                self.assertEqual([source["id"] for source in result["sources"]], expected)
+
+    def test_propresenter_copy_wins_when_a_medley_also_holds_the_powerpoint_wording(self):
+        first, second = self.original["slides"]
+        wording = [first, ["Morning paints the distant hillside", "We shall carry hope together"]]
+        solo = dict(song("ppt", "Lantern River", wording), name="Lantern River.pptx")
+        medley = dict(song("medley", "Sunday service", [
+            *wording, ["An unrelated second song", "With its own chorus line"],
+            ["Another unrelated third song", "That fills the rest of this deck"],
+        ]), name="Sunday service.pptx")
+        result = enrich_song_entries(plan(("Praise", [first[0]])), {"songs": [medley, solo, self.original]})
+        self.assertEqual([source["id"] for source in result["sources"]], ["river"])
+
+    def test_two_different_propresenter_copies_still_need_review(self):
+        other = song("second", "Lantern River", [self.original["slides"][0], ["A different ending waits"]])
+        result = enrich_song_entries(plan(("Praise", ["Lantern River"])), {"songs": [self.original, other]})
+        self.assertEqual(result["evaluation"]["ambiguous_entries"], [0])
+
     def test_exact_title_selects_version_and_duplicate_record(self):
         alternative = song("other", "Forest Road", [
             ["Silver lanterns guide our footsteps"], ["Another ending crosses the meadow"],

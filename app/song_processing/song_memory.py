@@ -5,7 +5,7 @@ import json
 from difflib import SequenceMatcher
 from io import BytesIO
 
-from app.song_processing.song_enrichment import _key, _lyric_tokens
+from app.song_processing.song_enrichment import _key, _lyric_tokens, is_propresenter, same_song
 
 FILE_NAME = "Song Memory.json"
 _CHECKS = ("source_fidelity", "completeness", "order_preserved", "repeats_preserved")
@@ -122,6 +122,12 @@ class SongMemory:
         if not words or not _key(title):
             return
         sid = source["id"]
+        if is_propresenter(source):
+            # Replace a remembered copy from elsewhere, unless a person corrected it.
+            incoming = {**source, "slides": stanzas}
+            self.songs = [song for song in self.songs
+                          if song["origin"] == "learned" or is_propresenter(song) or _words(song) == words
+                          or not same_song(song, incoming)]
         matches = []
         conflicts = []
         for song in self.songs:
@@ -131,6 +137,8 @@ class SongMemory:
                 matches.append(song)
             elif same_title:
                 conflicts.append(song)
+        if conflicts and not corrected_at and not is_propresenter(source) and all(map(is_propresenter, conflicts)):
+            return  # An older deck's copy; the ProPresenter one is already remembered.
         if len(matches) > 1 or conflicts:
             warning = f"Song memory needs review for '{title}'. Kept existing lyrics unchanged."
             if warning not in self.warnings:

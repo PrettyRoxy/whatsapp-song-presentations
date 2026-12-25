@@ -11,6 +11,7 @@ Source stanza boundaries inspire layout; this module never changes theme/font.
 import re
 import unicodedata
 from collections import Counter
+from difflib import SequenceMatcher
 from math import ceil
 from statistics import median_low
 
@@ -96,6 +97,21 @@ def _key(text):
     return tuple(_tokens(text))
 
 
+def is_propresenter(record):
+    return record.get("name", "").casefold().endswith(".pro")
+
+
+def same_song(left, right):
+    """Two copies of one song: a shared title (list numbers ignored) or nearly the same words."""
+    left_titles, right_titles = ({key for title in _titles(record) for key in _title_keys(title)}
+                                 for record in (left, right))
+    if left_titles & right_titles:
+        return True
+    matcher = SequenceMatcher(None, *(_lyric_tokens(line for slide in record["slides"] for line in slide)
+                                      for record in (left, right)), autojunk=False)
+    return matcher.real_quick_ratio() >= .8 and matcher.quick_ratio() >= .8 and matcher.ratio() >= .8
+
+
 _ENDS_PHRASE = re.compile(r"[.,!?;:)\]]$")
 
 
@@ -167,6 +183,12 @@ def _entry_parts(lines, record):
     return parts, title
 
 
+def _fuller_propresenter_copy(group, other):
+    return (not any(map(is_propresenter, other["records"]))
+            and any(is_propresenter(record) and same_song(record, copy)
+                    for record in group["records"] for copy in other["records"]))
+
+
 def _match(lines, groups, previous):
     title_candidates = []
     opening_candidates = []
@@ -198,11 +220,17 @@ def _match(lines, groups, previous):
     candidates = title_candidates or opening_candidates
     # A deck containing another candidate's entire stored song is a medley or
     # service collection, not a separate version: prefer the standalone song.
+    # A ProPresenter song that contains a shorter copy of itself is not a medley.
     found = {id(c["group"]): c["group"] for c in candidates if not c.get("conflict")}
     collections = {key for key, group in found.items() if any(
         other is not group and len(group["words"]) > len(other["words"])
-        and _positions(group["words"], other["words"]) for other in found.values())}
+        and _positions(group["words"], other["words"]) and not _fuller_propresenter_copy(group, other)
+        for other in found.values())}
     candidates = [c for c in candidates if c.get("conflict") or id(c["group"]) not in collections]
+    # ProPresenter is the choir's main library: its copy of a song beats any other copy.
+    preferred = [c["record"] for c in candidates if not c.get("conflict") and is_propresenter(c["record"])]
+    candidates = [c for c in candidates if c.get("conflict") or is_propresenter(c["record"])
+                  or not any(same_song(c["record"], record) for record in preferred)]
     valid = [candidate for candidate in candidates if not candidate.get("conflict")]
     identities = {candidate["group"]["identity"] for candidate in valid}
     # Title conflict markers count as versions too: never silently disregard them.
@@ -453,10 +481,18 @@ def enrich_song_entries(plan, library, online=None):
         lines = list(entry.get("lines", []))
         section = entry.get("section", "")
         adjacent = previous if previous and previous["section"] == section else None
-        match, reason = _match(lines, memory, None)
+        stored, stored_reason = _match(lines, groups, adjacent)
+        usable = memory
+        if (stored and is_propresenter(stored["record"])
+                and not stored["record"]["id"].startswith("memory:")):
+            # The ProPresenter file also beats a remembered copy, unless a person corrected that copy.
+            usable = [group for group in memory if not any(
+                song.get("origin") != "learned" and same_song(song, stored["record"])
+                for song in group["records"])]
+        match, reason = _match(lines, usable, None)
         origin = "memory"
         if match is None and "ambiguous" not in reason and "conflict" not in reason:
-            match, reason = _match(lines, groups, adjacent)
+            match, reason = stored, stored_reason
             origin = "library"
         if match and match["record"].get("origin") == "online":
             origin = "online"

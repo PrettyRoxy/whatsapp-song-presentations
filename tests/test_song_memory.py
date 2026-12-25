@@ -100,6 +100,34 @@ class SongMemoryTests(unittest.TestCase):
         self.assertEqual(self.memory.songs[0]["slides"], [FULL])
         self.assertTrue(self.memory.warnings)
 
+    def test_propresenter_file_replaces_remembered_powerpoint_copy(self):
+        for changed in ("We lift our voices higher", "A wholly new closing line that nobody sang before today"):
+            with self.subTest(changed=changed):
+                memory = SongMemory()
+                old_deck = expand(POSTED, [SOURCE])
+                memory.capture(old_deck)
+                words = FULL[:-1] + [changed]
+                pro = {"id": "pro", "name": "Bright Morning.pro", "title": "Bright Morning", "slides": [words]}
+                for lines in (POSTED, ["Bright Morning"], ["Bright Morning", changed]):
+                    result = expand(lines, [SOURCE, pro], memory.songs)
+                    self.assertEqual([source["id"] for source in result["sources"]], ["pro"])
+                    self.assertEqual(result["slides"][0]["lines"], words)
+                # Both decks are captured again on every run: the result stays put and quiet.
+                for _ in range(2):
+                    memory.capture(result)
+                    memory.capture(old_deck)
+                    self.assertEqual([song["slides"] for song in memory.songs], [[words]])
+                self.assertEqual(memory.warnings, [])
+
+    def test_corrected_lyrics_beat_the_propresenter_file(self):
+        corrected = FULL[:-1] + ["We lift our voices higher"]
+        pro = dict(SOURCE, id="pro", name="Bright Morning.pro")
+        self.memory.remember(SOURCE, FULL)
+        self.memory.remember(pro, corrected, corrected_at="2026-01-02")
+        self.memory.capture(expand(POSTED, [pro]))
+        self.assertEqual([song["slides"] for song in self.memory.songs], [[corrected]])
+        self.assertEqual(expand(POSTED, [SOURCE, pro], self.memory.songs)["slides"][0]["lines"], corrected)
+
     def test_failed_checks_and_excerpts_never_seed(self):
         self.memory.capture(expand(POSTED))
         bad = expand(POSTED, [SOURCE])

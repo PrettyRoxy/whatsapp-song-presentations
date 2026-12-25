@@ -1,7 +1,32 @@
 import copy
 import unittest
 
-from app.song_processing.song_plan import check_plan_coverage, merge_split_songs
+from app.song_processing.song_plan import (
+    asks_for_change,
+    check_plan_coverage,
+    is_whole_list,
+    merge_split_songs,
+    restore_titles,
+)
+
+
+class UpdateMessageTests(unittest.TestCase):
+    def test_changes_are_told_apart_from_whole_lists(self):
+        for message in ("27 December service, please add\nWay Maker", "Service\nRemove Way Maker",
+                        "Song list\n2. Replace with Way Maker\n3. Drop the last one"):
+            self.assertTrue(asks_for_change(message), message)
+            self.assertFalse(is_whole_list(message), message)
+        for message in ("Updated song list\n1. Way Maker\n2) Good Good Father\nYou never change",
+                        "Song list\n1. A\n2. B"):
+            self.assertTrue(is_whole_list(message), message)
+        self.assertFalse(is_whole_list("Song list\nWay Maker"))
+
+    def test_a_title_returned_as_an_empty_section_is_kept_as_the_song(self):
+        lyrics = {"section": "Praise", "lines": ["You are good"]}
+        self.assertEqual(
+            restore_titles([{"section": "2. Way Maker", "lines": []}, {"section": "Praise", "lines": []}, lyrics]),
+            [{"section": "", "lines": ["2. Way Maker"]}, {"section": "Praise", "lines": []}, lyrics])
+        self.assertIsNone(restore_titles(None))
 
 
 class MergeSplitSongsTests(unittest.TestCase):

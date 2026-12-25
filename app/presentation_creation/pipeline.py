@@ -26,8 +26,9 @@ The original reference is never changed; output contains only generated lyric
 slides, not the other example pages. Check text-box fit when changing the template
 or processing unusually long lyrics; a fixed reference cannot guarantee every fit.
 Originals and revisions are tracked in presentation_history.sqlite3.
-The first message line identifies a song set. Use --set-name with its original
-heading to target partial updates without a heading. Ambiguous updates fail for
+A date in the first message line (else the coming Sunday) identifies the service;
+another list for the same service updates its deck. Use --set-name with the original
+heading to target another set. Ambiguous updates fail for
 review instead of guessing. Protect credentials.json, token.json and the history.
 Publishing also reads library_folder_id from the settings. Matching songs use all
 unique stored lyric slides, with the source's slide boundaries retained where
@@ -104,10 +105,14 @@ Run Python checks with python -m unittest discover; WhatsApp checks with npm tes
 import argparse
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
 import sys
+import time
+from datetime import date
+from functools import partial
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -274,17 +279,37 @@ def _without_heading(plan, heading):
     return {**plan, "songs": songs}
 
 
+def found_songs(content):
+    evaluation = content.get("evaluation") or {}
+    return any(evaluation.get(key) for key in ("matched_count", "ambiguous_count", "conflict_count"))
+
+
+def says_song_list(message):
+    return "song list" in " ".join(message.casefold().split())
+
+
 def has_songs(message, content):
     """Whether a message is a song list: a song was found, or it is written like one."""
     from app.song_processing.song_plan import is_song_heading
 
-    evaluation = content.get("evaluation") or {}
-    if evaluation.get("matched_count") or evaluation.get("ambiguous_count") or evaluation.get("conflict_count"):
+    if found_songs(content):
         return True
     if any(warning.startswith("Online lyrics lookup failed") for warning in content.get("warnings", [])):
         return True  # Not everything could be checked, so do not drop the message.
-    return "song list" in " ".join(message.casefold().split()) or any(
-        is_song_heading(line) for line in message.splitlines())
+    return says_song_list(message) or any(is_song_heading(line) for line in message.splitlines())
+
+
+def can_change_deck(message, content, base):
+    """Whether a message may replace a service's existing deck. Stricter than has_songs:
+    a programme for the same service ("1. Opening prayer") must not replace its songs."""
+    from app.song_processing.song_plan import asks_for_change
+
+    if says_song_list(message):
+        return True
+    if base is None:
+        return found_songs(content)
+    return asks_for_change(message) or (
+        content["evaluation"]["unmatched_count"] <= (base.get("evaluation") or {}).get("unmatched_count", 0))
 
 
 def generate_slide_content(message, previous_content=None, library=None, online_lookup=None):
@@ -367,14 +392,14 @@ def generate_slide_content(message, previous_content=None, library=None, online_
             "Gemini returned an unexpected response format.") from error
     if library is not None:
         from app.song_processing.song_enrichment import enrich_song_entries
-        from app.song_processing.song_plan import check_plan_coverage, merge_split_songs
+        from app.song_processing.song_plan import check_plan_coverage, merge_split_songs, restore_titles
 
         if not isinstance(content, dict) or "needs_review" in content:
             return validate_slide_content(content, source)
         first_line = message.strip().splitlines()[0].strip()
         try:
             parsed = validate_slide_content(
-                {"title": content.get("title"), "slides": content.get("songs")}, source,
+                {"title": content.get("title"), "slides": restore_titles(content.get("songs"))}, source,
                 allow_empty=previous_content is None,
             )
         except ValueError:
@@ -407,10 +432,25 @@ def publish_message(message, args):
     """Skip unchanged content, otherwise save a new styled revision in Drive."""
     from app.presentation_creation.google_slides import connect_google
     from app.presentation_creation.presentation_history import PresentationHistory
+    from app.presentation_creation.service_date import FOLDER_FORMAT, is_for_service, local_day, service_date
+    from app.song_processing.song_plan import is_whole_list
 
-    set_name = args.set_name or message.strip().splitlines()[0].strip()
+    posted_at = time.time() if args.posted_at is None else args.posted_at
     with PresentationHistory(args.history) as history:
-        previous = history.lookup(set_name)
+        if args.set_name:
+            set_name = args.set_name
+            previous = history.lookup(set_name)
+            saved_day = previous["presentation"].get("service_date") if previous else None
+            service_day = date.fromisoformat(saved_day) if saved_day else service_date(set_name, local_day(posted_at))
+        else:
+            # A list for a service that already has a deck updates it, whatever its first line says.
+            service_day = service_date(message, local_day(posted_at))
+            set_name = history.find_set(partial(is_for_service, service_day))
+            if set_name is None:
+                set_name = message.strip().splitlines()[0].strip()
+                if history.lookup(set_name):  # e.g. "Song list", used for another week's service
+                    set_name = f"{set_name} ({service_day:%m-%d-%Y})"
+            previous = history.lookup(set_name)
         if not matches_keywords(message) and previous is None:
             raise ValueError(
                 "No saved song set matches --set-name; supply its original heading.")
@@ -422,6 +462,16 @@ def publish_message(message, args):
 
         posted_before = history.find_source(set_name, message)
         existing = current(posted_before)
+        if previous and not existing and posted_at < previous["presentation"].get("posted_at", 0):
+            raise ValueError("No deck made: a newer list for this service already has a deck.")
+        # An update posted again builds on the same version it changed the first time.
+        built_on = None  # A whole list replaces the old one; anything else is a change to it.
+        if posted_before:
+            built_on = posted_before["presentation"].get("built_on")
+        elif previous and not is_whole_list(message):
+            built_on = previous["version"]
+        base = next((record["content"] for record in history.older_records(set_name, math.inf)
+                     if record["version"] == built_on), None)
         settings = {}
         if args.settings.is_file():
             settings = json.loads(args.settings.read_text(encoding="utf-8"))
@@ -465,7 +515,7 @@ def publish_message(message, args):
             ):
                 return {"status": "unchanged", **existing["presentation"], "version": existing["version"]}
         content = generate_slide_content(
-            message, previous["content"] if previous and not posted_before else None,
+            message, base,
             library=library, online_lookup=online_lookup,
         )
         if (previous is None and slide_rules()["skip_messages_without_songs"]
@@ -473,6 +523,11 @@ def publish_message(message, args):
             raise ValueError(
                 "No deck made: the message has a trigger word but no songs were recognised. "
                 "If it is a song list, post it again starting with the words \"Song list\".")
+        if (previous and not posted_before and slide_rules()["skip_messages_without_songs"]
+                and library is not None and not can_change_deck(message, content, base)):
+            raise ValueError(
+                "No deck made: this service already has a deck, and the message has a trigger word but no "
+                "songs were recognised. To change the list, post it again starting with the words \"Song list\".")
         existing = current(history.find_content(set_name, content))
         if existing:
             return {"status": "unchanged", **existing["presentation"], "version": existing["version"]}
@@ -480,11 +535,10 @@ def publish_message(message, args):
         name = set_name if version == 1 else f"{set_name} — revision {version}"
         if settings.get("service_folders", True):
             # e.g. "12-20-2026 Sunday Service" inside the output folder.
-            from app.presentation_creation.service_date import service_folder_name
-            # The set's name is its original first line, so updates keep its date.
-            folder_id = publisher.subfolder(folder_id, service_folder_name(set_name))
+            folder_id = publisher.subfolder(folder_id, FOLDER_FORMAT.format(service_day))
         presentation = publisher.publish(
             content, template_id, folder_id, name)
+        presentation.update(service_date=service_day.isoformat(), posted_at=posted_at, built_on=built_on)
         if library_folder_id:
             memory.capture(content)
             save_memory(memory, learned_path)
@@ -531,6 +585,8 @@ def main():
                         default=_env_path("SONG_HISTORY_DB", ROOT / "presentation_history.sqlite3"))
     parser.add_argument(
         "--set-name", help="Original heading of the song set being updated")
+    parser.add_argument("--posted-at", type=float,
+                        help="Unix time the message was posted (default now); dates a list that names no date")
     args = parser.parse_args()
     if args.set_name and not args.publish:
         parser.error("--set-name requires --publish")

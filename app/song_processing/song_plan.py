@@ -47,6 +47,31 @@ def is_song_heading(line):
                 or _text(text).casefold() in _SECTIONS)
 
 
+_CHANGE = r"(?:add(?:ing|ed|itional)?|also|extra|more|plus|remove|delete|drop|replace|swap|change|instead)\b"
+
+
+def asks_for_change(message):
+    """The first line asks for a change to a list, or another line starts by asking for one."""
+    first, *rest = message.strip().splitlines() or [""]
+    return bool(re.search(r"\b" + _CHANGE, first, re.IGNORECASE) or any(
+        re.match(r"^[\W\d]*(?:please\s+)?" + _CHANGE, line, re.IGNORECASE) for line in rest))
+
+
+def is_whole_list(message):
+    """Several numbered songs and no request for a change: a full list, not an edit."""
+    return sum(bool(_NUMBER.match(line)) for line in message.splitlines()) > 1 and not asks_for_change(message)
+
+
+def restore_titles(songs):
+    """The model sometimes returns a song posted by title only as a section without lines."""
+    if not isinstance(songs, list):
+        return songs
+    return [{**song, "section": "", "lines": [song["section"]]}
+            if isinstance(song, dict) and song.get("lines") == [] and isinstance(song.get("section"), str)
+            and song["section"].strip() and _text(song["section"]).casefold() not in _SECTIONS
+            else song for song in songs]
+
+
 def merge_split_songs(plan):
     """Rejoin one song that segmentation split across adjacent same-heading entries.
 

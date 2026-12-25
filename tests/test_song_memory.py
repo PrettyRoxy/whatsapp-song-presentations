@@ -177,7 +177,7 @@ class SongMemoryTests(unittest.TestCase):
 
     def test_publish_saves_after_success_and_replay_creates_no_duplicate(self):
         args = MagicMock(set_name=None, history=self.path.parent / "history.db", settings=self.path,
-                         template_id=None, folder_id=None)
+                         template_id=None, folder_id=None, posted_at=None)
         self.path.write_text(json.dumps({"folder_id": "root", "library_folder_id": "lib",
                                         "template_id": "theme", "online_lyrics": False}))
         publisher = MagicMock(drive=self.drive, slides=FakeSlides({"deck": [page("\n".join(FULL))]}))

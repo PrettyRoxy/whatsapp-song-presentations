@@ -125,7 +125,7 @@ function drainSpool(config) {
         }
         const response = spawnSync(pythonExecutable(process.platform, process.env, fs.existsSync), [
             '-B', '-m', 'app.background_processing.unattended', 'enqueue', '--keyword-only',
-            '--source-id', envelope.source_id,
+            '--source-id', envelope.source_id, '--posted-at', String(envelope.timestamp),
         ], {
             cwd: ROOT, input: envelope.message, encoding: 'utf8', windowsHide: true,
             timeout: 60000, env: { ...process.env, PYTHONIOENCODING: 'utf-8' },

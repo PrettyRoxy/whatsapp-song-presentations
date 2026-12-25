@@ -125,13 +125,16 @@ class InboxTests(unittest.TestCase):
             before = [dict(row) for row in legacy.execute("SELECT * FROM jobs ORDER BY id")]
         self.connection = connect_queue(legacy_state)
         upgraded = [dict(row) for row in self.connection.execute("SELECT * FROM jobs ORDER BY id")]
-        self.assertEqual(upgraded, [dict(original, source_id=None) for original in before])
+        self.assertEqual(upgraded, [dict(original, source_id=None, posted_at=None) for original in before])
         pending = claim_next(self.connection)
         self.assertEqual((pending["id"], pending["message"], pending["set_name"]),
                          (7, "Original Song List", "Sunday"))
         self.assertIsNone(claim_next(self.connection))
         new_job = enqueue(self.connection, "New Song List", source_id="whatsapp:new")
         self.assertEqual(enqueue(self.connection, "Replay", source_id="whatsapp:new"), new_job)
+        dated = enqueue(self.connection, "Song List", posted_at=1766700000.0)
+        self.assertEqual([self.connection.execute("SELECT posted_at FROM jobs WHERE id=?", (job,)).fetchone()[0]
+                          for job in (new_job, dated)], [None, 1766700000.0])
 
     def test_source_replay_preserves_original_message_completed_and_review_results(self):
         for status in ("completed", "review"):
@@ -281,11 +284,12 @@ class InboxTests(unittest.TestCase):
         import app.background_processing.unattended as unattended
         completed = subprocess.CompletedProcess([], 0, "", "")
         with mock.patch.object(unattended, "_run_contained", return_value=completed) as run:
-            status, result, error = unattended.publish_job({"message": "Song List", "set_name": "Sunday"})
+            status, result, error = unattended.publish_job(
+                {"message": "Song List", "set_name": "Sunday", "posted_at": 1766700000.0})
         self.assertEqual(status, "ignored")
         command, message, environment, _ = run.call_args.args
         self.assertEqual(command[0], sys.executable)
-        self.assertEqual(command[-2:], ["--set-name", "Sunday"])
+        self.assertEqual(command[-4:], ["--set-name", "Sunday", "--posted-at", "1766700000.0"])
         self.assertEqual(environment["SONG_RUNNER_UNATTENDED"], "1")
         self.assertEqual(bool(unattended._no_window()), os.name == "nt")
 

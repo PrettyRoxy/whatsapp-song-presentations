@@ -173,6 +173,24 @@ class PublishFlowTests(unittest.TestCase):
         self.assertEqual(self.bases, [None, [["First"]], [["First"], ["Second"]]])
         self.assertEqual(self.live(), {("Sunday 27 December Song List — revision 3", "12-27-2026 Sunday Service")})
 
+    def test_hymns_and_songs_for_one_service_keep_separate_decks(self):
+        self.post("27 December service\nHYMN 256 - First")
+        self.post("27 December service\n1. Second\n2. Third")
+        self.assertEqual(self.google.trashed(), set())
+        self.post("27 December hymns\n1. Fourth")
+        self.post("27 December song list, please add\nFifth")
+        self.assertEqual(self.google.trashed(), {"deck1", "deck1_pdf", "deck2", "deck2_pdf"})
+        self.assertEqual(self.bases[-1], [["1. Second", "2. Third"]])
+        self.assertEqual(self.live(), {
+            ("27 December service — revision 2", "12-27-2026 Sunday Service"),
+            ("27 December service (12-27-2026) — revision 2", "12-27-2026 Sunday Service")})
+
+    def test_a_hymn_can_be_added_to_the_songs_when_there_is_no_hymn_deck(self):
+        self.post("27 December song list\n1. First")
+        self.post("27 December service, please add\nHymn 256 Second")
+        self.post("27 December song list, please add\n1. Third")
+        self.assertEqual(self.bases[1:], [[["1. First"]], [["1. First"], ["Hymn 256 Second"]]])
+
     def test_a_whole_numbered_list_is_read_on_its_own(self):
         self.post("27 December song list\n1. First\n2. Second")
         self.post("Updated song list for 27 December\n1. Third\n2. Fourth")

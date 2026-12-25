@@ -1,7 +1,7 @@
 """Pick the service date for a song list and name its Drive folder.
 
 The date comes from the list's first line when it names one ("Sunday 20 December
-Song List", "Dec 20th", "12/20/2026"); otherwise it is the coming Sunday (today
+Song List", "Dec 20th", "12/20/2026", "Christmas Service"); otherwise it is the coming Sunday (today
 if it is Sunday) in the church's time zone, SONG_TIMEZONE (default New York).
 """
 
@@ -24,6 +24,13 @@ _PATTERNS = (
     re.compile(r"\b" + _MONTH + r"\s+" + _DAY + r"\b" + _YEAR, re.IGNORECASE),
     re.compile(r"\b" + _DAY + r"(?:\s+of)?\s+" + _MONTH + r"\b" + _YEAR, re.IGNORECASE),
     re.compile(r"\b(?P<month>\d{1,2})[/-](?P<day>\d{1,2})(?:[/-](?P<year>\d{2}|\d{4}))?\b"),
+)
+
+
+# Services named after their day. A "Christmas song list" or carol service can be any day.
+_NAMED_DAYS = (
+    (re.compile(r"\b(?:christmas|xmas)\s+eve\b", re.IGNORECASE), 12, 24),
+    (re.compile(r"\b(?:christmas|xmas)\s+(?:day|service)\b", re.IGNORECASE), 12, 25),
 )
 
 
@@ -67,7 +74,8 @@ def date_in_heading(heading, today):
                 continue
             if found:
                 return found
-    return None
+    return next((_infer_year(month, day, today) for pattern, month, day in _NAMED_DAYS
+                 if pattern.search(heading)), None)
 
 
 def next_sunday(today):

@@ -103,11 +103,11 @@ class PresentationHistory:
         return next(self._records(set_name), None)
 
     def find_set(self, belongs):
-        """Name of the most recently saved set for which belongs(set_name, presentation)."""
+        """Name of the most recently saved set for which belongs(set_name, presentation, message)."""
         for row in self._connection.execute(
-                "SELECT set_name, presentation FROM presentation_history ORDER BY rowid DESC"):
+                "SELECT set_name, presentation, message FROM presentation_history ORDER BY rowid DESC"):
             try:
-                if belongs(row["set_name"], json.loads(row["presentation"])):
+                if belongs(row["set_name"], json.loads(row["presentation"]), row["message"]):
                     return row["set_name"]
             except (ValueError, TypeError):
                 continue  # A damaged record of another set must not stop this one.

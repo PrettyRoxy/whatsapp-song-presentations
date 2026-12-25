@@ -102,6 +102,17 @@ class PresentationHistory:
     def lookup(self, set_name):
         return next(self._records(set_name), None)
 
+    def find_set(self, belongs):
+        """Name of the most recently saved set for which belongs(set_name, presentation)."""
+        for row in self._connection.execute(
+                "SELECT set_name, presentation FROM presentation_history ORDER BY rowid DESC"):
+            try:
+                if belongs(row["set_name"], json.loads(row["presentation"])):
+                    return row["set_name"]
+            except (ValueError, TypeError):
+                continue  # A damaged record of another set must not stop this one.
+        return None
+
     def older_records(self, set_name, version):
         """Every revision of the set before this version."""
         return [record for record in self._records(set_name) if record["version"] < version]

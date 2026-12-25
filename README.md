@@ -142,8 +142,8 @@ anything to the projected lyrics. Leave this marker off incomplete excerpts.
   interrupted mid-publish may already have created a deck, so it is held in
   `review` rather than retried automatically; a retry needs
   `--acknowledge-duplicate-risk`.
-- *Revisions never overwrite.* Re-posting a list with the same first line makes a new
-  deck and leaves the old one's contents alone. The old deck then moves to the Drive
+- *Revisions never overwrite.* Another list for the same service date makes a new
+  deck in the same folder and leaves the old one's contents alone. The old deck then moves to the Drive
   trash, unless someone edited it: then it stays, so no hand-made change is lost.
 - *Honest reporting.* Every deck gets a PDF covering what worked, what needs
   attention (with song and slide numbers) and next actions, grouped by cause.
@@ -234,8 +234,8 @@ npm ci
    and the same with `-Component WhatsApp`.
 
 **Everyday use.** Post a list containing "song list", "praise and worship" or "service"
-with a unique first line such as `Sunday 13 December Song List`; reusing a
-heading is treated as an update. Check progress with
+with the service date in the first line, such as `Sunday 13 December Song List` (without a
+date it is for the coming Sunday). Another list for the same date updates that service's deck. Check progress with
 `python -m app.background_processing.unattended status` and
 `python -m app.whatsapp_group.whatsapp_runner status`. A job in `review` may already
 have produced output; check Drive before running

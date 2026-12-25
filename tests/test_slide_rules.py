@@ -1,11 +1,13 @@
 import tempfile
 import unittest
 from argparse import Namespace
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
 from app.presentation_creation import google_slides, pipeline
 from app.presentation_creation.google_slides import GoogleSlidesPublisher
+from app.presentation_creation.presentation_history import PresentationHistory
 from app.rules import load_slide_rules, slide_rules
 
 LIBRARY = {"songs": [], "warnings": [], "fingerprint": "f"}
@@ -120,13 +122,21 @@ class OldDeckTests(unittest.TestCase):
 
 class Publisher(GoogleSlidesPublisher):
     def subfolder(self, parent_id, name):
-        return parent_id
+        return name
 
     def publish(self, content, template_id, folder_id, name):
         deck = f"deck{sum(not key.endswith('_pdf') for key in self.drive.data) + 1}"
-        self.drive.data[deck] = {"pages": ["\n".join(slide["lines"]) for slide in content["slides"]]}
+        self.drive.data[deck] = {"pages": ["\n".join(slide["lines"]) for slide in content["slides"]],
+                                 "folder": folder_id, "name": name}
         self.drive.data[deck + "_pdf"] = {}
         return {"id": deck, "url": f"https://x/{deck}", "report_id": deck + "_pdf"}
+
+
+def at(month, day, year=2026):
+    return datetime(year, month, day, 17, tzinfo=UTC).timestamp()
+
+
+FRIDAY = at(12, 25)  # The coming Sunday is 27 December.
 
 
 class PublishFlowTests(unittest.TestCase):
@@ -138,13 +148,92 @@ class PublishFlowTests(unittest.TestCase):
         self.args = Namespace(set_name=None, history=root / "h.sqlite3", settings=root / "s.json", template_id=None,
                               folder_id=None, credentials=None, token=None)
         self.google = Google()
+        self.bases = []
 
-    def post(self, message):
-        def generate(text, previous=None, **_):
-            return {"title": "", "slides": [{"section": "", "lines": text.splitlines()[1:]}]}
+    def post(self, message, when=FRIDAY, unmatched=0):
+        """Publish; the stand-in song reader adds an update's lines to the version it changes."""
+        def generate(text, base=None, **_):
+            self.bases.append(base and [slide["lines"] for slide in base["slides"]])
+            slides = list(base["slides"]) if base and "add" in text else []
+            return {"title": "", "slides": [*slides, {"section": "", "lines": text.splitlines()[1:]}],
+                    "evaluation": {"unmatched_count": unmatched}}
+        self.args.posted_at = when
         with patch.object(google_slides, "connect_google", lambda *_: Publisher(self.google, self.google)), \
                 patch.object(pipeline, "generate_slide_content", generate):
             return pipeline.publish_message(message, self.args)
+
+    def live(self):
+        return {(item["name"], item["folder"]) for name, item in self.google.data.items()
+                if "folder" in item and not item.get("trashed")}
+
+    def test_a_reworded_update_replaces_the_deck_for_that_service(self):
+        self.post("Sunday 27 December Song List\nFirst")
+        for update in ("27th December service, please add\nSecond", "Updated song list\nThird"):
+            self.assertEqual(self.post(update)["old_decks_trashed"], 1)
+        self.assertEqual(self.bases, [None, [["First"]], [["First"], ["Second"]]])
+        self.assertEqual(self.live(), {("Sunday 27 December Song List — revision 3", "12-27-2026 Sunday Service")})
+
+    def test_a_whole_numbered_list_is_read_on_its_own(self):
+        self.post("27 December song list\n1. First\n2. Second")
+        self.post("Updated song list for 27 December\n1. Third\n2. Fourth")
+        self.assertEqual(self.bases, [None, None])
+        self.post("Song list 27 December, please add\n1. Fifth\n2. Sixth")
+        self.assertEqual(self.bases[-1], [["1. Third", "2. Fourth"]])
+
+    def test_the_same_plain_heading_in_another_week_is_another_service(self):
+        self.post("Song list\nFirst")
+        second = self.post("Song list\nFirst", at(1, 1, 2027))
+        self.assertEqual((second["status"], self.google.trashed(), self.bases), ("created", set(), [None, None]))
+        self.assertEqual(self.live(), {("Song list", "12-27-2026 Sunday Service"),
+                                       ("Song list (01-03-2027)", "01-03-2027 Sunday Service")})
+        self.assertEqual(self.post("Song list\nNew", at(1, 2, 2027))["version"], 2)
+
+    def test_next_years_christmas_is_another_service(self):
+        self.post("Christmas service December 25th\nFirst")
+        self.assertEqual(self.post("Christmas service December 25th\nSecond", at(12, 20, 2027))["version"], 1)
+        self.assertEqual(self.google.trashed(), set())
+
+    def test_decks_from_before_dates_were_recorded_are_found_by_their_heading(self):
+        with PresentationHistory(self.args.history) as history:
+            for name in ("Song list", "*CHRISTMAS SERVICE DECEMBER 25TH*"):
+                self.google.data[name] = {"pages": ["Old"]}
+                history.record(name, name, {"title": "", "slides": [{"section": "", "lines": ["Old"]}]},
+                               {"id": name, "url": "https://x/" + name})
+        self.assertEqual(self.post("Service of 25 December\nNew")["version"], 2)
+        self.assertEqual(self.post("Song list\nNew")["version"], 1)
+        self.assertEqual(self.google.trashed(), {"*CHRISTMAS SERVICE DECEMBER 25TH*"})
+
+    def test_an_older_message_never_replaces_a_newer_list(self):
+        self.post("27 December song list\nNew")
+        with self.assertRaisesRegex(ValueError, "newer list"):
+            self.post("Song list for 27 December\nOld", at(12, 22))
+        self.post("Song list\nOld", at(12, 15))  # Read back later: belongs to 20 December.
+        self.assertEqual({folder for _, folder in self.live()},
+                         {"12-27-2026 Sunday Service", "12-20-2026 Sunday Service"})
+        self.assertEqual(self.google.trashed(), set())
+
+    def test_an_update_posted_again_keeps_the_songs_it_added_to(self):
+        self.post("27 December song list\nFirst")
+        self.post("27 December service add\nSecond")
+        self.post("27 December song list\nThird")
+        self.post("27 December service add\nSecond")
+        self.assertEqual(self.bases[-1], [["First"]])
+
+    def test_a_programme_does_not_replace_the_deck(self):
+        self.args.settings.write_text(
+            '{"template_id": "t", "folder_id": "f", "library_folder_id": "l", "online_lyrics": false}',
+            encoding="utf-8")
+        memory = Namespace(songs=[], warnings=[], fingerprint=lambda _: "f", capture=lambda _: None)
+        with patch("app.song_processing.song_library.load_library", lambda *_: dict(LIBRARY)), \
+                patch("app.song_processing.learned_songs.sync_memory", lambda *_: memory), \
+                patch("app.song_processing.learned_songs.save_memory", lambda *_: None):
+            self.post("27 December song list\nFirst")
+            with self.assertRaisesRegex(ValueError, "already has a deck"):
+                self.post("27 December service programme\nOpening prayer", unmatched=1)
+            with self.assertRaisesRegex(ValueError, "already has a deck"):
+                self.post("27 December service programme\n1. Opening prayer\n2. Sermon", unmatched=2)
+            self.assertEqual(self.google.trashed(), set())
+            self.assertEqual(self.post("27 December service, add\nKnown song")["old_decks_trashed"], 1)
 
     def test_a_changed_list_replaces_the_old_deck(self):
         self.assertNotIn("old_decks_trashed", self.post("Song list\nFirst"))

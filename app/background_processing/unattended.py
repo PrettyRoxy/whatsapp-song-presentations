@@ -62,11 +62,14 @@ def connect_queue(state):
             finished_at TEXT,
             result TEXT,
             error TEXT,
-            source_id TEXT
+            source_id TEXT,
+            posted_at REAL
         )""")
         columns = {row["name"] for row in connection.execute("PRAGMA table_info(jobs)")}
         if "source_id" not in columns:
             connection.execute("ALTER TABLE jobs ADD COLUMN source_id TEXT")
+        if "posted_at" not in columns:
+            connection.execute("ALTER TABLE jobs ADD COLUMN posted_at REAL")
         connection.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS jobs_source_id ON jobs(source_id) "
             "WHERE source_id IS NOT NULL"
@@ -74,7 +77,7 @@ def connect_queue(state):
     return connection
 
 
-def enqueue(connection, message, set_name=None, source_id=None):
+def enqueue(connection, message, set_name=None, source_id=None, posted_at=None):
     """Return the durable job ID; a source replay never modifies the original job."""
     if not message.strip():
         raise ValueError("Supply a non-empty message.")
@@ -84,9 +87,9 @@ def enqueue(connection, message, set_name=None, source_id=None):
         raise ValueError("Source ID cannot be empty.")
     with connection:
         cursor = connection.execute(
-            "INSERT INTO jobs(message,set_name,status,source_id) VALUES (?,?,'pending',?) "
+            "INSERT INTO jobs(message,set_name,status,source_id,posted_at) VALUES (?,?,'pending',?,?) "
             "ON CONFLICT(source_id) WHERE source_id IS NOT NULL DO NOTHING",
-            (message, set_name, source_id),
+            (message, set_name, source_id, posted_at),
         )
         if source_id is not None:
             return connection.execute(
@@ -271,6 +274,8 @@ def publish_job(job, timeout=1800):
     command = [sys.executable, "-B", "-m", "app.presentation_creation.pipeline", "--publish"]
     if job["set_name"]:
         command.extend(["--set-name", job["set_name"]])
+    if job["posted_at"] is not None:
+        command.extend(["--posted-at", str(job["posted_at"])])
     environment = dict(os.environ, PYTHONIOENCODING="utf-8", SONG_RUNNER_UNATTENDED="1")
     try:
         process = _run_contained(command, job["message"], environment, timeout)
@@ -337,6 +342,7 @@ def main():
     submit.add_argument("--message-file", type=Path)
     submit.add_argument("--set-name")
     submit.add_argument("--source-id", help="Stable source event ID; replay returns the original job")
+    submit.add_argument("--posted-at", type=float, help="Unix time the message was posted")
     submit.add_argument("--keyword-only", action="store_true",
                         help="Ignore messages without a configured song-list keyword")
     run = commands.add_parser("run", help="Run the sequential background worker")
@@ -363,7 +369,8 @@ def main():
                     if not matches_keywords(message):
                         print(json.dumps({"status": "ignored", "reason": "No configured keyword matched."}))
                         return 0
-                job_id = enqueue(connection, message, args.set_name, source_id=args.source_id)
+                job_id = enqueue(connection, message, args.set_name, source_id=args.source_id,
+                                 posted_at=args.posted_at)
                 status = connection.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()["status"]
                 print(json.dumps({"job_id": job_id, "status": status}))
             elif args.command == "retry":

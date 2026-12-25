@@ -7,7 +7,7 @@ if it is Sunday) in the church's time zone, SONG_TIMEZONE (default New York).
 
 import os
 import re
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 FOLDER_FORMAT = "{:%m-%d-%Y} Sunday Service"
 
@@ -27,13 +27,14 @@ _PATTERNS = (
 )
 
 
-def local_today():
-    """Today in the church's time zone; the server itself runs on UTC."""
+def local_day(timestamp=None):
+    """The day of a Unix time (default now) in the church's time zone; the server runs on UTC."""
+    moment = datetime.now(UTC) if timestamp is None else datetime.fromtimestamp(timestamp, UTC)
     try:
         from zoneinfo import ZoneInfo
-        return datetime.now(ZoneInfo(os.environ.get("SONG_TIMEZONE", "America/New_York"))).date()
+        return moment.astimezone(ZoneInfo(os.environ.get("SONG_TIMEZONE", "America/New_York"))).date()
     except Exception:
-        return date.today()
+        return moment.astimezone().date()
 
 
 def _infer_year(month, day, today):
@@ -74,7 +75,7 @@ def next_sunday(today):
 
 
 def service_date(message, today=None):
-    today = today or local_today()
+    today = today or local_day()
     lines = message.strip().splitlines()
     heading = lines[0] if lines else ""
     return date_in_heading(heading, today) or next_sunday(today)
@@ -82,3 +83,14 @@ def service_date(message, today=None):
 
 def service_folder_name(message, today=None):
     return FOLDER_FORMAT.format(service_date(message, today))
+
+
+def is_for_service(day, set_name, presentation):
+    """Whether a saved deck is for this service date.
+
+    Decks saved before service dates were recorded (all by December 2026) go by the
+    date in their first line; without one they belong to no known service.
+    """
+    if "service_date" in presentation:
+        return presentation["service_date"] == day.isoformat()
+    return date_in_heading(set_name, date(2026, 12, 25)) == day

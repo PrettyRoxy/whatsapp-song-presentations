@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 
+from app.presentation_creation.service_date import folder_date, folder_name
 from app.rules import slide_rules
 
 SCOPES = (
@@ -117,6 +118,8 @@ def connect_google(credentials_path, token_path):
 
 
 DEFAULT_FONT_PT = 28.0
+PAST_FOLDER = "Past Services"
+OLDER = " (older, edited)"
 PUBLISH_TIME = timedelta(minutes=2)  # A deck changed later than this was changed by a person.
 # A line of n characters at size f is about n * CHAR_WIDTH * f wide (fitted to the
 # choir's reference decks, bold and centred), and each row takes f * LINE_SPACING
@@ -214,12 +217,8 @@ class GoogleSlidesPublisher:
         self.drive = drive
         self.slides = slides
 
-    def subfolder(self, parent_id, name):
-        """ID of the folder called `name` inside `parent_id`, creating it if missing.
-
-        An existing folder with that exact name (made by the app or by hand) is
-        reused, so every revision for a service lands in the same place.
-        """
+    def find_subfolder(self, parent_id, name):
+        """ID of the folder called `name` inside `parent_id`, or None."""
         def quoted(value):
             return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
         found = self.drive.files().list(
@@ -228,13 +227,61 @@ class GoogleSlidesPublisher:
             fields="files(id)", pageSize=1, orderBy="createdTime",
             supportsAllDrives=True, includeItemsFromAllDrives=True,
         ).execute().get("files", [])
+        return found[0]["id"] if found else None
+
+    def subfolder(self, parent_id, name):
+        """ID of the folder called `name` inside `parent_id`, creating it if missing.
+
+        An existing folder with that exact name (made by the app or by hand) is
+        reused, so every version for a service lands in the same place.
+        """
+        found = self.find_subfolder(parent_id, name)
         if found:
-            return found[0]["id"]
+            return found
         created = self.drive.files().create(
             body={"name": name, "mimeType": FOLDER_MIME, "parents": [parent_id]},
             fields="id", supportsAllDrives=True,
         ).execute()
         return created["id"]
+
+    def past_folder(self, root_id, day):
+        """Where services of that year go once they are over: Past Services/2026."""
+        return self.subfolder(self.subfolder(root_id, PAST_FOLDER), str(day.year))
+
+    def service_folder(self, root_id, day, today):
+        """The service's folder: at the top until its day is over, then in Past Services."""
+        found = self.find_subfolder(root_id, folder_name(day))
+        if found:
+            return found
+        return self.subfolder(self.past_folder(root_id, day) if day < today else root_id, folder_name(day))
+
+    def move_past_services(self, root_id, today):
+        """Move service folders whose day is over into Past Services; returns their names.
+
+        Only folders named like "12-27-2026 Sunday Service" are touched.
+        """
+        folders, page = [], None
+        while True:
+            answer = self.drive.files().list(
+                q=f"'{root_id}' in parents and mimeType = '{FOLDER_MIME}' and trashed = false",
+                fields="nextPageToken,files(id,name)", pageSize=200, pageToken=page,
+                supportsAllDrives=True, includeItemsFromAllDrives=True).execute()
+            folders += answer.get("files", [])
+            page = answer.get("nextPageToken")
+            if not page:
+                break
+        moved = []
+        for folder in folders:
+            day = folder_date(folder["name"])
+            if day is None or day >= today:
+                continue
+            target = self.past_folder(root_id, day)
+            if self.find_subfolder(target, folder["name"]):
+                continue  # Two folders for one service: leave both for a person to sort out.
+            self.drive.files().update(fileId=folder["id"], addParents=target, removeParents=root_id,
+                                      fields="id", supportsAllDrives=True).execute()
+            moved.append(folder["name"])
+        return moved
 
     def is_unedited(self, deck_id, content):
         """True only when a published deck is surely as it was made: no change after
@@ -250,8 +297,18 @@ class GoogleSlidesPublisher:
             [" ".join(text.split()) for text in _shape_texts(page.get("pageElements", []))]
             for page, slide in zip(pages, content["slides"], strict=True))
 
+    def _mark_older(self, file_id):
+        """Add OLDER to a file's name, keeping its last-changed time."""
+        file = self.drive.files().get(fileId=file_id, fields="name,modifiedTime", supportsAllDrives=True).execute()
+        if OLDER not in file["name"]:
+            stem, dash, report = file["name"].partition(" - evaluation")
+            self.drive.files().update(
+                fileId=file_id, body={"name": stem + OLDER + dash + report, "modifiedTime": file["modifiedTime"]},
+                supportsAllDrives=True).execute()
+
     def trash_old_decks(self, records):
         """Move earlier versions and their reports to the Drive trash unless edited.
+        An edited one is kept, marked in its name so it is not taken for the new deck.
 
         Returns (number trashed, links kept because they were edited or unreadable).
         """
@@ -264,6 +321,9 @@ class GoogleSlidesPublisher:
                 if state.get("trashed"):
                     continue
                 if not self.is_unedited(old["id"], record["content"]):
+                    self._mark_older(old["id"])
+                    if old.get("report_id"):
+                        self._mark_older(old["report_id"])
                     kept.append(old["url"])
                     continue
                 for file_id in (old["id"], old.get("report_id")):
@@ -277,8 +337,11 @@ class GoogleSlidesPublisher:
                     kept.append(old["url"])
         return trashed, kept
 
-    def publish(self, content, template_id, folder_id, name):
-        """Create a new presentation; never mutate the original reference."""
+    def publish(self, content, template_id, folder_id, name, reports_folder=None):
+        """Create a new presentation; never mutate the original reference.
+
+        reports_folder: name of a folder beside the deck for its PDF report.
+        """
         copy_id = None
         report_id = None
         try:
@@ -386,7 +449,8 @@ class GoogleSlidesPublisher:
                     mimetype="application/pdf", resumable=False,
                 )
                 report_file = self.drive.files().create(
-                    body={"name": name + " - evaluation.pdf", "parents": [folder_id],
+                    body={"name": name + " - evaluation.pdf",
+                          "parents": [self.subfolder(folder_id, reports_folder) if reports_folder else folder_id],
                           "mimeType": "application/pdf"},
                     media_body=upload, fields="id", supportsAllDrives=True,
                 ).execute()

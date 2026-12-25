@@ -293,6 +293,20 @@ class InboxTests(unittest.TestCase):
         self.assertEqual(environment["SONG_RUNNER_UNATTENDED"], "1")
         self.assertEqual(bool(unattended._no_window()), os.name == "nt")
 
+    def test_a_failed_tidy_is_logged_and_tried_again(self):
+        import logging
+        from unittest import mock
+
+        import app.background_processing.unattended as unattended
+        logger = logging.getLogger("tidy_test")
+        for outcome, done in ((subprocess.CompletedProcess([], 0, '{"moved": []}', ""), True),
+                              (subprocess.CompletedProcess([], 1, "", "Error: offline"), False),
+                              (subprocess.TimeoutExpired("x", 1), False)):
+            with mock.patch.object(unattended, "_run_contained", side_effect=[outcome]) as run, \
+                    self.assertLogs(logger):
+                self.assertEqual(unattended.tidy_drive(logger), done)
+            self.assertEqual(run.call_args.args[0][-1], "--tidy")
+
     def test_contain_child_processes_is_a_posix_no_op(self):
         from app.background_processing.unattended import contain_child_processes
         if os.name == "nt":

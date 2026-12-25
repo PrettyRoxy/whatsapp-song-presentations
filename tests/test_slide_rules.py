@@ -8,6 +8,7 @@ from unittest.mock import patch
 from app.presentation_creation import google_slides, pipeline
 from app.presentation_creation.google_slides import GoogleSlidesPublisher
 from app.presentation_creation.presentation_history import PresentationHistory
+from app.presentation_creation.service_date import folder_name
 from app.rules import load_slide_rules, slide_rules
 
 LIBRARY = {"songs": [], "warnings": [], "fingerprint": "f"}
@@ -40,7 +41,7 @@ class Google:
             if presentationId:
                 return {"slides": [{"pageElements": [{"shape": {"text": {"textElements": [
                     {"textRun": {"content": text}}]}}}]} for text in item["pages"]]}
-            return {"createdTime": START, "modifiedTime": item.get("modifiedTime", DONE),
+            return {"createdTime": START, "modifiedTime": item.get("modifiedTime", DONE), "name": item.get("name", ""),
                     "trashed": item.get("trashed", False)}
         return Namespace(execute=run)
 
@@ -110,8 +111,15 @@ class OldDeckTests(unittest.TestCase):
         for change in ({"pages": ["Line one changed"]}, {"pages": ["Line one", "Extra"]},
                        {"pages": ["Line one"], "modifiedTime": LATER}):  # e.g. a new colour or picture
             with self.subTest(change):
-                result, trashed = self.trash([record("old", "Line one")], old=change, old_pdf={})
-                self.assertEqual((result, trashed), ((0, ["https://x/old"]), set()))
+                google = Google(old={"name": "12-27-2026 Songs", **change},
+                                old_pdf={"name": "12-27-2026 Songs - evaluation.pdf"})
+                for _ in range(2):  # Marked as older once, however many updates follow.
+                    result = GoogleSlidesPublisher(google, google).trash_old_decks([record("old", "Line one")])
+                    self.assertEqual((result, google.trashed()), ((0, ["https://x/old"]), set()))
+                self.assertEqual([google.data[name]["name"] for name in ("old", "old_pdf")],
+                                 ["12-27-2026 Songs (older, edited)",
+                                  "12-27-2026 Songs (older, edited) - evaluation.pdf"])
+                self.assertEqual(google.data["old"]["modifiedTime"], change.get("modifiedTime", DONE))
 
     def test_missing_trashed_and_unreadable_decks_never_stop_the_job(self):
         result, trashed = self.trash(
@@ -121,10 +129,10 @@ class OldDeckTests(unittest.TestCase):
 
 
 class Publisher(GoogleSlidesPublisher):
-    def subfolder(self, parent_id, name):
-        return name
+    def service_folder(self, root_id, day, today):
+        return folder_name(day)
 
-    def publish(self, content, template_id, folder_id, name):
+    def publish(self, content, template_id, folder_id, name, reports_folder=None):
         deck = f"deck{sum(not key.endswith('_pdf') for key in self.drive.data) + 1}"
         self.drive.data[deck] = {"pages": ["\n".join(slide["lines"]) for slide in content["slides"]],
                                  "folder": folder_id, "name": name}
@@ -171,7 +179,7 @@ class PublishFlowTests(unittest.TestCase):
         for update in ("27th December service, please add\nSecond", "Updated song list\nThird"):
             self.assertEqual(self.post(update)["old_decks_trashed"], 1)
         self.assertEqual(self.bases, [None, [["First"]], [["First"], ["Second"]]])
-        self.assertEqual(self.live(), {("Sunday 27 December Song List — revision 3", "12-27-2026 Sunday Service")})
+        self.assertEqual(self.live(), {("12-27-2026 Songs", "12-27-2026 Sunday Service")})
 
     def test_hymns_and_songs_for_one_service_keep_separate_decks(self):
         self.post("27 December service\nHYMN 256 - First")
@@ -182,8 +190,7 @@ class PublishFlowTests(unittest.TestCase):
         self.assertEqual(self.google.trashed(), {"deck1", "deck1_pdf", "deck2", "deck2_pdf"})
         self.assertEqual(self.bases[-1], [["1. Second", "2. Third"]])
         self.assertEqual(self.live(), {
-            ("27 December service — revision 2", "12-27-2026 Sunday Service"),
-            ("27 December service (12-27-2026) — revision 2", "12-27-2026 Sunday Service")})
+            ("12-27-2026 Hymns", "12-27-2026 Sunday Service"), ("12-27-2026 Songs", "12-27-2026 Sunday Service")})
 
     def test_a_hymn_can_be_added_to_the_songs_when_there_is_no_hymn_deck(self):
         self.post("27 December song list\n1. First")
@@ -202,8 +209,8 @@ class PublishFlowTests(unittest.TestCase):
         self.post("Song list\nFirst")
         second = self.post("Song list\nFirst", at(1, 1, 2027))
         self.assertEqual((second["status"], self.google.trashed(), self.bases), ("created", set(), [None, None]))
-        self.assertEqual(self.live(), {("Song list", "12-27-2026 Sunday Service"),
-                                       ("Song list (01-03-2027)", "01-03-2027 Sunday Service")})
+        self.assertEqual(self.live(), {("12-27-2026 Songs", "12-27-2026 Sunday Service"),
+                                       ("01-03-2027 Songs", "01-03-2027 Sunday Service")})
         self.assertEqual(self.post("Song list\nNew", at(1, 2, 2027))["version"], 2)
 
     def test_next_years_christmas_is_another_service(self):

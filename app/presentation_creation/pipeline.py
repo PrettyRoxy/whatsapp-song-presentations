@@ -129,7 +129,7 @@ def _env_path(name, default):
 
 
 KEYWORDS = ("song list", "praise and worship", "service")
-GENERATION_PROFILE = "library-song-expansion-v13-no-verse-headings"
+GENERATION_PROFILE = "library-song-expansion-v14-short-titles"
 # WhatsApp member mentions arrive as "@" plus a phone number or linked ID;
 # group-wide ones as @all / @everyone. WhatsApp also inserts invisible
 # zero-width characters around mentions, which models drop when copying text.
@@ -281,7 +281,14 @@ def _without_heading(plan, heading):
 
 def found_songs(content):
     evaluation = content.get("evaluation") or {}
-    return any(evaluation.get(key) for key in ("matched_count", "ambiguous_count", "conflict_count"))
+    found = sum(evaluation.get(key) or 0 for key in ("matched_count", "ambiguous_count", "conflict_count"))
+    # "Welcome" in a programme can also be a song's short title: that alone proves nothing.
+    return found > len(evaluation.get("title_guess_entries", []))
+
+
+def _unsure_count(content):
+    evaluation = (content or {}).get("evaluation") or {}
+    return evaluation.get("unmatched_count", 0) + len(evaluation.get("title_guess_entries", []))
 
 
 def says_song_list(message):
@@ -311,7 +318,7 @@ def can_change_deck(message, content, base):
     if base is None:
         return found_songs(content)
     return asks_for_change(message) or (
-        content["evaluation"]["unmatched_count"] <= (base.get("evaluation") or {}).get("unmatched_count", 0))
+        _unsure_count(content) <= _unsure_count(base))
 
 
 def generate_slide_content(message, previous_content=None, library=None, online_lookup=None):

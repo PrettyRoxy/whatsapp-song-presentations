@@ -225,6 +225,14 @@ class EvaluationReportTests(unittest.TestCase):
         for private in ("private-request-id", "secrets", "Traceback", "abcdef0123456789"):
             self.assertNotIn(private, json.dumps(report))
 
+    def test_song_matched_by_title_only_asks_for_a_check(self):
+        content = enrich_song_entries({"title": "", "songs": [{"section": "", "lines": ["Grace"]}]}, {"songs": [
+            {"id": "g", "name": "Grace.pro", "title": "Grace", "slides": [["Quiet rivers carry morning light"]]}]})
+        report = build_report(content, {"url": "https://example.com"})
+        self.assertEqual(report["songs"][0]["status"], "Matched by title only")
+        self.assertIn("Check songs matched by title only", problem_text(report))
+        self.assertNotIn("Other warnings", problem_text(report))
+
     def test_all_checks_pass_still_requires_human_accuracy_and_visual_review(self):
         content = prepared(("Praise", ["Silver lanterns guide our footsteps"]))
         before = copy.deepcopy(content)

@@ -129,6 +129,52 @@ class SongEnrichmentTests(unittest.TestCase):
         result = enrich_song_entries(plan(("Praise", [first[0]])), {"songs": [medley, solo, self.original]})
         self.assertEqual([source["id"] for source in result["sources"]], ["river"])
 
+    def guess(self, lines, *songs, **library):
+        result = enrich_song_entries(plan(("Praise", lines)), {"songs": list(songs), **library})
+        return result, [source["id"] for source in result["sources"]], result["evaluation"]["title_guess_entries"]
+
+    def test_short_title_is_used_and_flagged_when_one_song_fits(self):
+        grace = song("grace", "Grace", self.original["slides"])
+        majesty = song("other", "Majesty", [["Another song's words"]])
+        for lines in (["Grace"], ["3. GRACE (2x)"], ["Hymn 12 - Grace"],
+                      ["Grace", "Morning paints the distant hillside"],
+                      ["Grace", "Silver lanterns"]):
+            with self.subTest(lines=lines):
+                result, sources, guesses = self.guess(lines, grace, majesty)
+                self.assertEqual((sources, guesses), (["grace"], [0]))
+                self.assertIn("We will carry hope together", lyrics(result))
+                self.assertTrue(result["evaluation"]["needs_review"])
+                self.assertIn("check it is the right song", " ".join(result["warnings"]))
+
+    def test_short_title_is_not_used_when_lyrics_differ_or_several_songs_fit(self):
+        grace = song("grace", "Grace", self.original["slides"])
+        lines = ["Grace", "Words of some entirely different song"]
+        result, sources, guesses = self.guess(lines, grace)
+        self.assertEqual((lyrics(result), sources, guesses), (lines, [], []))
+        result, sources, _ = self.guess(["Grace"], grace, song("two", "Grace", [["Another song's words"]]))
+        self.assertEqual((sources, result["evaluation"]["ambiguous_entries"]), ([], [0]))
+        self.assertEqual(self.guess(["25.16"], song("date", "25.16", self.original["slides"]))[1], [])
+
+    def test_misspelled_title_is_used_and_flagged(self):
+        for posted, title in (("Lantren River", "Lantern River"), ("The Lord regineth", "The Lord reigneth"),
+                              ("O how I love Jesus", "Oh how I love Jesus"), ("Ressurection", "Resurrection")):
+            with self.subTest(posted=posted):
+                result, sources, guesses = self.guess([posted], song("right", title, self.original["slides"]))
+                self.assertEqual((sources, guesses), (["right"], [0]))
+
+    def test_a_different_title_is_not_a_misspelling(self):
+        for posted, title in (("Lord you are good", "Lord you are so good"), ("You are holy", "You are worthy"),
+                              ("Because she lives", "Because He lives"), ("Tuesday 1", "Tuesday 2"),
+                              ("Create in me a clean heart", "Create in me a clean heart oh God")):
+            with self.subTest(posted=posted):
+                self.assertEqual(self.guess([posted], song("wrong", title, self.original["slides"]))[1:], ([], []))
+
+    def test_corrected_lyrics_beat_the_library_for_a_guessed_title(self):
+        corrected = song("memory:1", "Lantern River", [self.original["slides"][0], ["We will carry hope forever"]])
+        corrected.update(origin="learned", title_verified=True)
+        _, sources, _ = self.guess(["Lantren River"], self.original, memory=[corrected])
+        self.assertEqual(sources, ["memory:1"])
+
     def test_two_different_propresenter_copies_still_need_review(self):
         other = song("second", "Lantern River", [self.original["slides"][0], ["A different ending waits"]])
         result = enrich_song_entries(plan(("Praise", ["Lantern River"])), {"songs": [self.original, other]})

@@ -27,7 +27,8 @@ crowded_slide_rows = 24
 
 # Don't make a deck when a message has a trigger word but no songs: nothing matches the
 # library or online lyrics, and it has no numbered songs, hymn numbers, headings such as
-# "Praise", or the words "song list". The message is kept for review.
+# "Praise", or the words "song list". The message is kept for review. A service programme
+# ("Offering - led by ...", "1. Opening prayer") doesn't count, even if it is numbered.
 skip_messages_without_songs = true
 
 # When a changed list makes a new deck, move that service's older decks and reports to

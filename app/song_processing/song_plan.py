@@ -47,6 +47,21 @@ def is_song_heading(line):
                 or _text(text).casefold() in _SECTIONS)
 
 
+_PROGRAMME_ITEM = re.compile(
+    r"\bled by\b|^[\W\d]*(?:(?:opening|closing|intercessory|special)\s+)?"
+    r"(?:prayers?|offering|tithes?|sermon|message|word|(?:bible|scripture)(?:\s+reading)?|reading|exhortation|"
+    r"announcements?|welcome(?:\s+address)?|introduction|testimon(?:y|ies)|thanksgiving|benediction|the grace|"
+    r"sunday school|communion|vote of thanks)\s*(?:$|[-–—:(/&,]|and\b|by\b)", re.IGNORECASE)
+_PROGRAMME = re.compile(r"\bprogram(?:me)?\b|\border of (?:service|events?)\b", re.IGNORECASE)
+
+
+def is_programme(message):
+    """A service programme: who leads what, not songs to show."""
+    heading, *lines = [re.sub(r"[*_~]", "", line) for line in message.strip().splitlines()] or [""]
+    items = sum(bool(_PROGRAMME_ITEM.search(line)) for line in lines)
+    return items > 1 or bool(items and _PROGRAMME.search(heading))
+
+
 def is_hymn_list(message):
     """Only hymns: each numbered song or heading is marked as a hymn or under a Hymns heading."""
     heading, *lines = message.strip().splitlines() or [""]

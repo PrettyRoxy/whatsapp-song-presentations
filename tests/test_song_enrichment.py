@@ -175,6 +175,58 @@ class SongEnrichmentTests(unittest.TestCase):
         _, sources, _ = self.guess(["Lantren River"], self.original, memory=[corrected])
         self.assertEqual(sources, ["memory:1"])
 
+    def similar(self, lines, *songs, **library):
+        result = enrich_song_entries(plan(("Praise", lines)), {"songs": list(songs), **library})
+        return result, [source["id"] for source in result["sources"]], result["evaluation"]["similar_entries"]
+
+    def powerpoint(self, identifier, title, slides):
+        return dict(song(identifier, title, slides), name=title + ".pptx")
+
+    def test_slightly_different_wording_uses_and_flags_the_library_song(self):
+        adore = self.powerpoint("adore", "O come let us adore Him", [
+            ["O come, let us adore Him,"] * 3 + ["Christ the Lord."], ["For Him alone is worthy"] * 3])
+        for lines, stored in (
+                (["1)Silver lanterns guide our footsteps", "Through a quiet cedar valley"], self.original),
+                (["Silver lanterns guide my footsteps", "Through the quiet cedar valley",
+                  "Morning paints the hillside"], self.powerpoint("river", "Lantern River", self.original["slides"])),
+                (["1)O come let us adore Him 3x Christ the Lord", "For He alone is worthy 3x"], adore)):
+            with self.subTest(lines=lines):
+                result, sources, similar = self.similar(lines, stored)
+                self.assertEqual((sources, similar), ([stored["id"]], [0]))
+                self.assertEqual(result["evaluation"]["title_guess_entries"], [])
+                shown = " ".join(lyrics(result))
+                self.assertTrue(all(line in shown for slide in stored["slides"] for line in slide))
+                self.assertTrue(result["evaluation"]["needs_review"])
+                self.assertTrue(result["evaluation"]["source_fidelity"])
+
+    def test_different_wording_never_pulls_in_a_service_deck_or_the_middle_of_a_medley(self):
+        posted = ["Silver lanterns guide my footsteps", "Through the quiet cedar valley",
+                  "Morning paints the distant hillside"]
+        other = [["An unrelated opening song", "With its own chorus line"]]
+        for title, slides in (("3.3.19 Praise Worship", self.original["slides"] + other),
+                              ("Presentation1", self.original["slides"] + other),
+                              ("Unrelated opening song", other + self.original["slides"])):
+            with self.subTest(title=title):
+                result, sources, _ = self.similar(posted, self.powerpoint("deck", title, slides))
+                self.assertEqual((lyrics(result), sources), (posted, []))
+
+    def test_different_wording_is_not_used_when_unclear(self):
+        first, second = self.original["slides"]
+        posted = ["Silver lanterns guide my footsteps", "Through the quiet cedar valley"]
+        rival = song("rival", "Cedar Valley", [first, ["A different ending waits beyond us tonight"]])
+        result, sources, _ = self.similar(posted + ["We will carry"], self.original,
+                                          song("rival", "Lantern River", [first, ["We will carry another ending"]]))
+        self.assertEqual((sources, result["evaluation"]["ambiguous_entries"]), ([], [0]))
+        half = ["Silver lanterns guide our footsteps", "Along some wholly different road tonight"]
+        self.assertEqual(self.similar(half, self.original)[1], [])
+        self.assertEqual(self.similar(["Praise and worship led by the silver choir"], rival)[1], [])
+
+    def test_corrected_lyrics_beat_the_library_for_different_wording(self):
+        corrected = song("memory:1", "Lantern River", [self.original["slides"][0], ["We will carry hope forever"]])
+        corrected.update(origin="learned", title_verified=True)
+        posted = ["Silver lanterns guide my footsteps", "Through the quiet cedar valley"]
+        self.assertEqual(self.similar(posted, self.original, memory=[corrected])[1], ["memory:1"])
+
     def test_two_different_propresenter_copies_still_need_review(self):
         other = song("second", "Lantern River", [self.original["slides"][0], ["A different ending waits"]])
         result = enrich_song_entries(plan(("Praise", ["Lantern River"])), {"songs": [self.original, other]})

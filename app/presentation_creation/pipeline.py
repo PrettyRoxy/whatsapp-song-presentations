@@ -286,9 +286,16 @@ def found_songs(content):
     return found > len(evaluation.get("title_guess_entries", []))
 
 
-def _unsure_count(content):
-    evaluation = (content or {}).get("evaluation") or {}
-    return evaluation.get("unmatched_count", 0) + len(evaluation.get("title_guess_entries", []))
+def _song_changes(songs, previous_slides):
+    """(changed, added): whether an update's songs differ from the deck's, and the indexes
+    of songs with lines the deck does not have. A repeated line counts once."""
+    def key(line):
+        return " ".join(line.split()).casefold()
+
+    before = dict.fromkeys(key(line) for slide in previous_slides for line in slide["lines"])
+    after = dict.fromkeys(key(line) for song in songs for line in song["lines"])
+    return list(before) != list(after), [index for index, song in enumerate(songs)
+                                         if any(key(line) not in before for line in song["lines"])]
 
 
 def says_song_list(message):
@@ -310,15 +317,21 @@ def has_songs(message, content):
 
 def can_change_deck(message, content, base):
     """Whether a message may replace a service's existing deck. Stricter than has_songs:
-    a programme for the same service ("1. Opening prayer") must not replace its songs."""
+    a programme for the same service ("1. Opening prayer") must not replace its songs, and
+    chat about the service ("Praise and worship was awesome!") changes nothing."""
     from app.song_processing.song_plan import asks_for_change
 
+    evaluation = content.get("evaluation") or {}
+    if base is not None and not evaluation.get("songs_changed", True):
+        return False
     if says_song_list(message):
         return True
     if base is None:
         return found_songs(content)
-    return asks_for_change(message) or (
-        _unsure_count(content) <= _unsure_count(base))
+    # Several stored versions, or different words for a known title, still mean it is a song.
+    known = {*evaluation.get("ambiguous_entries", []), *evaluation.get("conflicting_entries", [])}
+    unsure = ({*evaluation.get("unresolved_entries", [])} - known) | {*evaluation.get("title_guess_entries", [])}
+    return asks_for_change(message) or not unsure.intersection(evaluation.get("added_entries", []))
 
 
 def generate_slide_content(message, previous_content=None, library=None, online_lookup=None):
@@ -431,6 +444,9 @@ def generate_slide_content(message, previous_content=None, library=None, online_
                 enriched = enrich_song_entries(plan, library, online=candidates)
         enriched["warnings"] = [*segmentation_warnings, *lookup_warnings, *enriched["warnings"]]
         enriched["evaluation"]["segmentation_complete"] = not segmentation_warnings
+        if previous_content is not None:
+            changed, added = _song_changes(plan["songs"], previous_slides)
+            enriched["evaluation"].update(songs_changed=changed, added_entries=added)
         enriched["generation_profile"] = GENERATION_PROFILE
         enriched["library_fingerprint"] = library["fingerprint"]
         return enriched
@@ -560,8 +576,9 @@ def publish_message(message, args):
         if (previous and not posted_before and slide_rules()["skip_messages_without_songs"]
                 and library is not None and not can_change_deck(message, content, base)):
             raise ValueError(
-                "No deck made: this service already has a deck, and the message has a trigger word but no "
-                "songs were recognised. To change the list, post it again starting with the words \"Song list\".")
+                "No deck made: this service already has a deck, and the message has a trigger word but does not "
+                "change its songs, or adds none that were recognised. To change the list, post it again starting "
+                "with the words \"Song list\".")
         existing = current(history.find_content(set_name, content))
         if existing:
             return {"status": "unchanged", **existing["presentation"], "version": existing["version"]}

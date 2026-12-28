@@ -98,8 +98,40 @@ class SongListTests(unittest.TestCase):
         self.assertTrue(pipeline.has_songs(programme, {"evaluation": {"matched_count": 1}}))
         guessed = {"evaluation": {"matched_count": 1, "unmatched_count": 1, "title_guess_entries": [0]}}
         self.assertFalse(pipeline.has_songs(programme, guessed))  # "Welcome" is also a song's title.
-        self.assertFalse(pipeline.can_change_deck(programme, guessed, {"evaluation": {"unmatched_count": 1}}))
         self.assertTrue(pipeline.has_songs(programme, {**nothing, "warnings": ["Online lyrics lookup failed: down"]}))
+
+
+class ChangeDeckTests(unittest.TestCase):
+    BASE = {"slides": [{"section": "", "lines": ["1. First song", "Its chorus"]}, {"section": "", "lines": ["Second"]}]}
+
+    def allowed(self, message, songs, unresolved=(), guesses=()):
+        changed, added = pipeline._song_changes([{"lines": lines} for lines in songs], self.BASE["slides"])
+        return pipeline.can_change_deck(message, {"evaluation": {
+            "songs_changed": changed, "added_entries": added, "unresolved_entries": list(unresolved),
+            "title_guess_entries": list(guesses)}}, self.BASE)
+
+    def test_chat_about_the_service_never_changes_its_deck(self):
+        same = [["1. First song", "Its  chorus", "Its chorus"], ["Second"]]
+        chat = "Good afternoon family\nPraise and worship was awesome today!"
+        for message in (chat, "I also want to say the service was great", "The song list was great today"):
+            # The deck's own songs may be unrecognised (or recognised only now): that proves nothing.
+            for unresolved in ((), (0, 1)):
+                self.assertFalse(self.allowed(message, same, unresolved), message)
+        self.assertFalse(self.allowed(chat, [*same, ["Praise and worship was awesome today!"]], [0, 1, 2]))
+
+    def test_real_changes_still_update_the_deck(self):
+        both = [["1. First song", "Its chorus"], ["Second"]]
+        self.assertTrue(self.allowed("Sunday service\nThird", [*both, ["Third"]], [0, 1]))
+        self.assertTrue(self.allowed("Sunday service, please add\nThird", [*both, ["Third"]], [2]))
+        self.assertTrue(self.allowed("Song list\nThird", [*both, ["Third"]], [2]))
+        self.assertTrue(self.allowed("Sunday service without the second one", both[:1]))
+        self.assertTrue(self.allowed("Sunday service, swap the order", both[::-1]))
+
+    def test_a_programme_does_not_change_the_deck(self):
+        both = [["1. First song", "Its chorus"], ["Second"]]
+        programme = "Christmas Service Programme\n1. Welcome\n2. Opening prayer"
+        self.assertFalse(self.allowed(programme, [*both, ["1. Welcome"]], guesses=[2]))
+        self.assertFalse(self.allowed(programme, [*both, ["2. Opening prayer"]], [2]))
 
 
 class OldDeckTests(unittest.TestCase):
@@ -169,7 +201,8 @@ class PublishFlowTests(unittest.TestCase):
             self.bases.append(base and [slide["lines"] for slide in base["slides"]])
             slides = list(base["slides"]) if base and "add" in text else []
             return {"title": "", "slides": [*slides, {"section": "", "lines": text.splitlines()[1:]}],
-                    "evaluation": {"unmatched_count": unmatched}}
+                    "evaluation": {"unmatched_count": unmatched, "unresolved_entries": [len(slides)] * bool(unmatched),
+                                   "added_entries": [len(slides)]}}
         self.args.posted_at = when
         with patch.object(google_slides, "connect_google", lambda *_: Publisher(self.google, self.google)), \
                 patch.object(pipeline, "generate_slide_content", generate):

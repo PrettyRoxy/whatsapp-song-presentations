@@ -34,6 +34,7 @@ from contextlib import contextmanager
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from app.background_processing.alerts import alert_text, send_alert
 from app.presentation_creation.service_date import local_day
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -314,6 +315,16 @@ def tidy_drive(logger, timeout=300):
     return process.returncode == 0
 
 
+def deliver_alerts(alerts, logger):
+    """Send waiting alerts as one; they stay in the list to try again if that fails."""
+    try:
+        send_alert("\n".join(alerts))
+    except (OSError, ValueError) as error:  # Never let an alert stop the worker.
+        logger.warning("Could not send an alert: %s", type(error).__name__)
+    else:
+        alerts.clear()
+
+
 def run_worker(state, once=False):
     with worker_lock(state):
         # Keep the Windows Job Object handle referenced for the process lifetime;
@@ -326,12 +337,17 @@ def run_worker(state, once=False):
         logger.addHandler(handler)
         connection = connect_queue(state)
         try:
+            interrupted = [row["id"] for row in connection.execute("SELECT id FROM jobs WHERE status='running'")]
             recovered = recover_interrupted(connection)
+            alerts, alert_at = [alert_text(job_id, "Worker stopped") for job_id in interrupted], 0
             logger.info("Worker started; interrupted jobs requiring review: %s", recovered)
             tidied, tidy_at = None, 0
             while True:
                 job = claim_next(connection)
                 if job is None:
+                    if alerts and time.monotonic() >= alert_at:
+                        deliver_alerts(alerts, logger)
+                        alert_at = time.monotonic() + 300
                     if once:
                         break
                     if local_day() != tidied and time.monotonic() >= tidy_at:  # Once a day, when idle.
@@ -346,6 +362,9 @@ def run_worker(state, once=False):
                 status, result, error = publish_job(job)
                 finish(connection, job["id"], status, result, error)
                 logger.info("Job %s %s", job["id"], status)
+                if status in ("failed", "review") and (text := alert_text(job["id"], error)):
+                    alerts.append(text)
+                    alert_at = 0
             logger.info("Worker stopped")
         except Exception:
             logger.exception("Worker stopped unexpectedly; active job will require review on restart")
@@ -371,6 +390,7 @@ def main():
     run = commands.add_parser("run", help="Run the sequential background worker")
     run.add_argument("--once", action="store_true", help="Drain pending jobs and exit")
     commands.add_parser("status", help="Show the newest 30 jobs without printing message text")
+    commands.add_parser("test-alert", help="Send a test alert to SONG_ALERT_URL")
     again = commands.add_parser("retry", help="Requeue a reviewed job; may duplicate remote output")
     again.add_argument("job_id", type=int)
     again.add_argument("--acknowledge-duplicate-risk", action="store_true", required=True)
@@ -379,6 +399,12 @@ def main():
     try:
         if args.command == "run":
             run_worker(state, args.once)
+            return 0
+        if args.command == "test-alert":
+            if not os.environ.get("SONG_ALERT_URL", "").strip():
+                raise ValueError("Set SONG_ALERT_URL to the check's ping URL first.")
+            send_alert("Test alert: song list alerts are working.")
+            print("Test alert sent; check your email.")
             return 0
         connection = connect_queue(state)
         try:

@@ -293,6 +293,71 @@ class InboxTests(unittest.TestCase):
         self.assertEqual(environment["SONG_RUNNER_UNATTENDED"], "1")
         self.assertEqual(bool(unattended._no_window()), os.name == "nt")
 
+    def run_with_alerts(self, *outcomes, accepts=lambda url: b"OK"):
+        """Drain the queue with these job outcomes; returns the (url, text) pings sent."""
+        import io
+        from unittest import mock
+
+        import app.background_processing.alerts as alerts
+        import app.background_processing.unattended as unattended
+        pings = []
+
+        def urlopen(request, timeout):
+            pings.append((request.full_url, request.data.decode()))
+            return io.BytesIO(accepts(request.full_url))
+
+        with mock.patch.object(unattended, "publish_job", side_effect=list(outcomes)), \
+                mock.patch.object(unattended, "contain_child_processes"), \
+                mock.patch.object(alerts, "urlopen", urlopen), \
+                mock.patch.dict(os.environ, {"SONG_ALERT_URL": "https://hc.example/id"}):
+            unattended.run_worker(self.state, once=True)
+        return pings
+
+    def test_a_failed_list_sends_an_alert_without_its_text(self):
+        job = enqueue(self.connection, "Song List\nSecret lyric")
+        pings = self.run_with_alerts(("review", None, "Error: Review required: which 'Secret lyric' changes?"))
+        self.assertEqual([url for url, _ in pings], ["https://hc.example/id", "https://hc.example/id/fail"])
+        self.assertIn(f"job {job} ", pings[1][1])
+        self.assertIn("unclear", pings[1][1])
+        self.assertNotIn("Secret", pings[1][1])
+
+    def test_finished_and_skipped_messages_send_no_alert(self):
+        for _ in range(3):
+            enqueue(self.connection, "Song List")
+        self.assertEqual(self.run_with_alerts(("completed", {}, None), ("ignored", {}, None),
+                                              ("review", None, "Error: No deck made: the message has no songs")), [])
+
+    def test_a_job_interrupted_by_a_restart_sends_an_alert(self):
+        job = enqueue(self.connection, "Song List")
+        claim_next(self.connection)
+        self.assertIn(f"job {job} needs you: the program stopped", self.run_with_alerts()[1][1])
+
+    def test_an_alert_that_cannot_be_sent_is_kept_and_never_stops_the_worker(self):
+        import logging
+        from unittest import mock
+
+        import app.background_processing.unattended as unattended
+        for _ in range(2):
+            enqueue(self.connection, "Song List")
+        self.run_with_alerts(("failed", None, "x"), ("completed", {}, None), accepts=lambda url: b"OK (not found)")
+        rows = self.connection.execute("SELECT status FROM jobs ORDER BY id")
+        self.assertEqual([row["status"] for row in rows], ["failed", "completed"])
+        waiting = ["one", "two"]
+        with mock.patch.object(unattended, "send_alert", side_effect=[OSError("offline"), None]) as send, \
+                self.assertLogs("alert_test"):
+            unattended.deliver_alerts(waiting, logging.getLogger("alert_test"))
+            self.assertEqual(waiting, ["one", "two"])
+            unattended.deliver_alerts(waiting, logging.getLogger("alert_test"))
+        self.assertEqual((waiting, send.call_args.args), ([], ("one\ntwo",)))
+
+    def test_alerts_are_off_without_an_address(self):
+        from unittest import mock
+
+        import app.background_processing.alerts as alerts
+        with mock.patch.object(alerts, "urlopen") as urlopen, mock.patch.dict(os.environ, {"SONG_ALERT_URL": ""}):
+            alerts.send_alert("x")
+        urlopen.assert_not_called()
+
     def test_a_failed_tidy_is_logged_and_tried_again(self):
         import logging
         from unittest import mock

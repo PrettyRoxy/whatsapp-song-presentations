@@ -30,6 +30,22 @@ class ServiceDateTests(unittest.TestCase):
             with self.subTest(heading=heading):
                 self.assertEqual(service_date(heading, TODAY), expected)
 
+    def test_new_year_services_are_on_their_day(self):
+        eve, sunday = date(2026, 12, 31), date(2027, 1, 3)
+        for heading, expected in {"31st-night service": eve, "31st Night Song List": eve, "New Year's Eve songs": eve,
+                                  "Crossover service song list": eve, "Cross over night": eve,
+                                  "Watch night service": eve, "Song list for the 31st": eve,
+                                  "New Year’s Day service": date(2027, 1, 1), "New Year service": date(2027, 1, 1),
+                                  "New year song list": sunday, "Song list for the 2nd service": sunday}.items():
+            with self.subTest(heading=heading):
+                self.assertEqual(service_date(heading, date(2026, 12, 29)), expected)
+        self.assertEqual(service_date("31st night service", date(2027, 1, 1)), eve)
+
+    def test_the_date_may_follow_a_greeting_but_not_come_from_a_song(self):
+        self.assertEqual(service_date("Hello everyone!\nSong list for our 31st-night service:\n1. A", TODAY),
+                         date(2026, 12, 31))
+        self.assertEqual(service_date("Song list\n1. A\nAt your service on Christmas day", TODAY), date(2026, 12, 20))
+
     def test_year_is_the_one_nearest_today(self):
         self.assertEqual(service_date("Jan 3 Song List", TODAY), date(2027, 1, 3))
         self.assertEqual(service_date("Nov 30th Song List", TODAY), date(2026, 11, 30))

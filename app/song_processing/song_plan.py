@@ -52,13 +52,18 @@ _PROGRAMME_ITEM = re.compile(
     r"(?:prayers?|offering|tithes?|sermon|message|word|(?:bible|scripture)(?:\s+reading)?|reading|exhortation|"
     r"announcements?|welcome(?:\s+address)?|introduction|testimon(?:y|ies)|thanksgiving|benediction|the grace|"
     r"sunday school|communion|vote of thanks)\s*(?:$|[-–—:(/&,]|and\b|by\b)", re.IGNORECASE)
+# Who leads the praise: "First Praise Lead - Sis Ada", "Hymn - Deacon Ben".
+_LEADER_ITEM = re.compile(
+    r"^[\W\d]*(?:\w+\s+){0,2}(?:praise|worship|hymns?|songs?)(?:\s*(?:[/&]|and)\s*\w+)?\s*"
+    r"(?:\blead(?:er)?s?\W*[-–—:]|\W*[-–—:]\W*(?:sis|sister|bro|brother|deacon|deaconess|pastor|elder|"
+    r"evangelist|minister|prophet|prophetess|apostle|mother|mr|mrs|miss|dr)\b)", re.IGNORECASE)
 _PROGRAMME = re.compile(r"\bprogram(?:me)?\b|\border of (?:service|events?)\b", re.IGNORECASE)
 
 
 def is_programme(message):
     """A service programme: who leads what, not songs to show."""
     heading, *lines = [re.sub(r"[*_~]", "", line) for line in message.strip().splitlines()] or [""]
-    items = sum(bool(_PROGRAMME_ITEM.search(line)) for line in lines)
+    items = sum(bool(_PROGRAMME_ITEM.search(line) or _LEADER_ITEM.search(line)) for line in lines)
     return items > 1 or bool(items and _PROGRAMME.search(heading))
 
 

@@ -26,11 +26,17 @@ class UpdateMessageTests(unittest.TestCase):
     def test_programmes_are_told_apart_from_songs(self):
         for message in ("*Christmas Service Programme*\n\n Praise & Worship – led by A\n\nOffering – led by B",
                         "Sunday Service\n1. Opening prayer\n2. Hymn 256\n3. Sermon - Pastor",
-                        "Order of Service\nPraise and Worship\n*Bible reading:* Luke 2"):
+                        "Order of Service\nPraise and Worship\n*Bible reading:* Luke 2",
+                        "Hello all\nPraise leaders for our service:\n- **Praise/Worship** – Sis A\n"
+                        "- **Hymn** – Deacon B",
+                        "Service\n1.*First Praise Lead** – \nSis A (three songs)\n"
+                        "2.*Second Praise Lead** – Deaconess B"):
             self.assertTrue(is_programme(message), message)
         for message in ("Christmas programme songs\n1. Way Maker\n2. Joy to the World",
                         "Service\nPraise\nOffering my life to You\nWord of God speak\nThanksgiving belongs to You",
-                        "Sunday Service\n1. Prayer is the key\n2. The Grace of God has found me"):
+                        "Sunday Service\n1. Prayer is the key\n2. The Grace of God has found me",
+                        "Service\nPraise: Way Maker\nWorship - Lead me to the cross\n1. Praise the Lord - Elevation",
+                        "Service\nPraise - Sis A\n1. Way Maker\n2. Lead me Lord"):
             self.assertFalse(is_programme(message), message)
 
     def test_hymn_lists_are_told_apart_from_song_lists(self):

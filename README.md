@@ -68,7 +68,8 @@ run unattended and explain itself in plain language.
 1. **Intake.** A receive-only `whatsapp-web.js` listener (Node 22, headless
    Chromium) watches one selected group and queues messages containing
    "song list", "praise and worship" or "service".
-2. **Segmentation.** Gemini marks where each song starts and ends. Python then
+2. **Segmentation.** Gemini marks where each song starts and ends (if it is
+   busy, the program tries again for several minutes). Python then
    checks the result against the message; if anything was dropped, moved or
    changed, the model's output is discarded and the message is split
    deterministically on numbers and headings.

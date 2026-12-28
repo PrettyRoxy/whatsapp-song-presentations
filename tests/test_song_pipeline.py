@@ -3,8 +3,10 @@ import json
 import os
 import runpy
 import unittest
+from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 pipeline = runpy.run_path(str(Path(__file__).resolve().parents[1] / "app" / "presentation_creation" / "pipeline.py"))
 
@@ -146,6 +148,48 @@ class SongPipelineTests(unittest.TestCase):
         self.assertEqual(captured[0]["title"], "*CHRISTMAS SERVICE DECEMBER 25TH*")
         self.assertEqual(captured[0]["songs"], [{"section": "", "lines": ["*HYMN* {*256*} - BECAUSE HE LIVES"]}])
         self.assertFalse(result["evaluation"]["segmentation_complete"])
+
+    def ask(self, *replies, clock=None):
+        """Generate a deck while Gemini gives each reply in turn; returns (result, waits, calls)."""
+        generate, waits, calls = pipeline["generate_slide_content"], [], []
+
+        def urlopen(request, timeout=None):
+            calls.append(request)
+            reply = replies[min(len(calls), len(replies)) - 1]
+            if isinstance(reply, int):
+                raise HTTPError("https://x", reply, "error", {}, None)
+            if isinstance(reply, Exception):
+                raise reply
+            return io.StringIO(json.dumps(reply))
+
+        fake_time = Namespace(sleep=waits.append, monotonic=clock or (lambda: sum(waits)))
+        with (patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+              patch.dict(generate.__globals__, {"urlopen": urlopen, "time": fake_time})):
+            try:
+                result = generate("Song List\nYou are good")
+            except ValueError as error:
+                result = str(error)
+        return result, waits, len(calls)
+
+    def test_a_busy_gemini_is_tried_again(self):
+        good = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(
+            {"title": "Song List", "slides": [{"section": "", "lines": ["You are good"]}]})}]}}]}
+        result, waits, calls = self.ask(503, 429, URLError("offline"), TimeoutError(), ConnectionResetError(), good)
+        self.assertEqual(result["slides"], [{"section": "", "lines": ["You are good"]}])
+        self.assertEqual((waits, calls), ([10, 30, 60, 120, 240], 6))
+
+    def test_retries_end_and_other_errors_are_not_retried(self):
+        result, waits, calls = self.ask(503)
+        self.assertIn("HTTP 503", result)
+        self.assertEqual((sum(waits), calls), (460, 6))
+        for code in (400, 403, 404):
+            result, waits, calls = self.ask(code)
+            self.assertIn(f"HTTP {code}", result)
+            self.assertEqual((waits, calls), ([], 1))
+        ticks = iter(range(0, 10_000, 200))  # Each try hangs: stop early, within the job's time limit.
+        result, waits, calls = self.ask(TimeoutError(), clock=lambda: next(ticks))
+        self.assertIn("Could not reach Gemini", result)
+        self.assertEqual((waits, calls), ([10, 30], 3))
 
     def test_blocked_prompt_is_reported_without_missing_candidate_error(self):
         generate = pipeline["generate_slide_content"]

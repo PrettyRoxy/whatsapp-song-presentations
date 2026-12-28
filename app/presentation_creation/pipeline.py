@@ -334,6 +334,30 @@ def can_change_deck(message, content, base):
     return asks_for_change(message) or not unsure.intersection(evaluation.get("added_entries", []))
 
 
+# Seconds to wait before each new try when Gemini is busy or unreachable.
+GEMINI_WAITS = (10, 30, 60, 120, 240)
+_GEMINI_BUSY = {429, 500, 502, 503, 504}
+
+
+def _ask_gemini(request):
+    """Gemini's reply, trying again while it is busy: nothing has been saved yet, so this is
+    safe. No new try starts after 10 minutes, well within the worker's limit for a job."""
+    started = time.monotonic()
+    for wait in (*GEMINI_WAITS, None):
+        try:
+            with urlopen(request, timeout=120) as response:
+                return json.load(response)
+        except HTTPError as error:
+            if error.code not in _GEMINI_BUSY:
+                raise
+            problem = error
+        except (URLError, TimeoutError, ConnectionError) as error:
+            problem = error
+        if wait is None or time.monotonic() - started + wait > 600:
+            raise problem
+        time.sleep(wait)
+
+
 def generate_slide_content(message, previous_content=None, library=None, online_lookup=None):
     """Arrange a new list or explicitly targeted update; preserve source wording.
 
@@ -383,13 +407,12 @@ def generate_slide_content(message, previous_content=None, library=None, online_
         method="POST",
     )
     try:
-        with urlopen(request, timeout=120) as response:
-            result = json.load(response)
+        result = _ask_gemini(request)
     except HTTPError as error:
         raise ValueError(
             f"Gemini returned HTTP {error.code}; check API access, quota and model."
         ) from error
-    except (URLError, TimeoutError) as error:
+    except (URLError, TimeoutError, ConnectionError) as error:
         raise ValueError(
             "Could not reach Gemini; check your connection.") from error
     try:

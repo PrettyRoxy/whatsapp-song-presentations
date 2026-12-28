@@ -4,7 +4,7 @@ Lyrics come only from LRCLIB (https://lrclib.net), a free public lyrics
 database. Gemini is asked only to *name* the song (title and artist) from the
 posted lines; its answer is never used as lyrics. Each candidate is returned as
 a library-style record, and song_enrichment only uses one when the posted lines
-appear in it word for word (or the posted title names it), so a wrong guess is
+appear in it with nearly the same words (or the posted title names it), so a wrong guess is
 discarded rather than projected.
 """
 
@@ -17,6 +17,8 @@ from urllib.request import Request, urlopen
 
 LRCLIB = "https://lrclib.net/api/search?"
 USER_AGENT = "whatsapp-song-presentations (https://github.com/PrettyRoxy/whatsapp-song-presentations)"
+# Names songs far better than the small model that splits up the message, which is the fallback.
+NAMING_MODEL = "gemini-3.5-flash"
 PER_QUERY = 4  # Results kept from each search; enough for a few versions of one song.
 _ENTRY_NUMBER = re.compile(r"^\s*\d+\s*[.)]\s*")
 _WORD = re.compile(r"[^\W_]+", re.UNICODE)
@@ -87,11 +89,18 @@ def _identify(lines, timeout):
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         return []
-    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    for model in (NAMING_MODEL, os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")):
+        if names := _ask_names(lines, model, api_key, timeout):
+            return names
+    return []
+
+
+def _ask_names(lines, model, api_key, timeout):
     payload = {
         "systemInstruction": {"parts": [{"text": _IDENTIFY_PROMPT}]},
         "contents": [{"role": "user", "parts": [{"text": "\n".join(lines)}]}],
-        "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 512},
+        # The model's thinking counts towards the limit: a small one cuts off the answer.
+        "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 4096},
     }
     request = Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -125,7 +134,7 @@ def find_online_lyrics(lines, timeout=20):
     # Gemini's guess carries the artist, so it finds the original over covers; the
     # posted first line (often the title) still covers songs Gemini does not know.
     queries = [{"track_name": title, **({"artist_name": artist} if artist else {})}
-               for title, artist in _identify(lines, timeout)]
+               for title, artist in _identify(lines, max(timeout, 40))]
     if len(_words(posted_title)) >= 2:
         queries.append({"q": posted_title})
     records, seen = [], set()

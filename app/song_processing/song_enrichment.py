@@ -211,7 +211,10 @@ SHORT_TITLE = "short title"
 SIMILAR_TITLE = "similar title"
 TITLE_GUESSES = (SHORT_TITLE, SIMILAR_TITLE)
 SIMILAR_LYRICS = "similar lyrics"
-GUESSES = (*TITLE_GUESSES, SIMILAR_LYRICS)
+SLIDE_LYRICS = "one slide of a longer file"
+LYRIC_GUESSES = (SIMILAR_LYRICS, SLIDE_LYRICS)
+GUESSES = (*TITLE_GUESSES, *LYRIC_GUESSES)
+_OH = {"o", "oo", "ooh", "ohh"}
 _TIMES = re.compile(r"\d+x|x\d+")
 # A file named after a service holds many songs, so it must never be shown for one of them.
 _SERVICE_DECK = re.compile(r"\d[\d ./-]*\d|\b(?:praise (?:and |& )?worship|praise and praise|today|list|service|"
@@ -261,7 +264,8 @@ def _sung_once(lines):
     where the stored song writes the line three times."""
     words, seen = [], set()
     for line in lines:
-        line_words = tuple(word for word in _tokens(_repeat_parts(line)[0]) if not _TIMES.fullmatch(word))
+        line_words = tuple("oh" if word in _OH else word for word in _tokens(_repeat_parts(line)[0])
+                           if not _TIMES.fullmatch(word))
         if line_words not in seen:
             seen.add(line_words)
             words.extend(line_words)
@@ -269,12 +273,12 @@ def _sung_once(lines):
 
 
 def _overlap(words, song_words):
-    """(count, start): posted words found in the song, in order and close together."""
+    """(count, start, span): posted words found in the song, in order and close together."""
     blocks = [block for block in SequenceMatcher(None, words, song_words, autojunk=False).get_matching_blocks()
               if block.size >= 2]
     if not blocks or blocks[-1].b + blocks[-1].size - blocks[0].b > 2 * len(words) + 10:
-        return 0, 0
-    return sum(block.size for block in blocks), blocks[0].b
+        return 0, 0, 0
+    return sum(block.size for block in blocks), blocks[0].b, blocks[-1].b + blocks[-1].size - blocks[0].b
 
 
 def _match_similar(lines, groups):
@@ -291,7 +295,7 @@ def _match_similar(lines, groups):
         if sum((counts & Counter(group["words"])).values()) < needed:
             continue
         for record in group["records"]:
-            shared, start = _overlap(words, _sung_once(line for slide in record["slides"] for line in slide))
+            shared, start, _ = _overlap(words, _sung_once(line for slide in record["slides"] for line in slide))
             if shared < needed:
                 continue
             title = max(_title_keys(_tokens(record.get("title", ""))) or [()], key=len)
@@ -308,6 +312,45 @@ def _match_similar(lines, groups):
     if any(candidate["group"] is not best["group"] and candidate["rank"][0] == best["rank"][0]
            and candidate["rank"][1] > best["rank"][1] - .1 for candidate in candidates):
         return None, "ambiguous stored lyric versions"
+    return best, None
+
+
+def _match_slide(lines, groups, later_only=False):
+    """A song kept as one slide of a medley or service file: use that slide alone, when it
+    opens with the posted lyrics. ``later_only`` ignores files that open with them, which
+    are versions of the song itself rather than collections."""
+    words = _sung_once([_ENTRY_NUMBER.sub("", lines[0]), *lines[1:]]) if lines else []
+    if not _distinctive(words):
+        return None, None
+    counts = Counter(words)
+    needed = max(6, .8 * len(words))
+    candidates = []
+    for group in groups:
+        if sum((counts & Counter("oh" if word in _OH else word for word in group["words"])).values()) < needed:
+            continue
+        for record in group["records"]:
+            for index, slide in enumerate(record["slides"]):
+                shared, start, span = _overlap(words, _sung_once(slide))
+                if shared < needed or start > 3:
+                    continue
+                if later_only and index == 0:
+                    return None, None
+                song = {key: value for key, value in record.items() if key != "chorus"} | {"slides": [slide]}
+                candidates.append({"group": {"identity": tuple(_tokens("\n".join(slide))),
+                                             "words": _lyric_tokens(slide), "records": [song]},
+                                   "record": song, "start": 0, "basis": SLIDE_LYRICS,
+                                   "parts": [{"body": "", "words": [], "note": ""}],
+                                   "rank": (shared / max(len(words), span), is_propresenter(record),
+                                            len(_sung_once(slide)))})
+    if not candidates:
+        return None, None
+    best = max(candidates, key=lambda candidate: candidate["rank"])
+    mine = _sung_once(best["record"]["slides"][0])
+    for candidate in candidates:
+        other = _sung_once(candidate["record"]["slides"][0])
+        if (candidate["rank"][0] > best["rank"][0] - .1
+                and SequenceMatcher(None, mine, other, autojunk=False).ratio() < .8):
+            return None, "ambiguous stored lyric versions"
     return best, None
 
 
@@ -395,6 +438,17 @@ def _online_match(lines, candidates):
         match, _ = _match(lines, groups, None)
         if match is not None:
             return match
+    # The site's wording can differ a little ("set me free" / "sets me free"). Each record is
+    # one song found by name, so the words may be anywhere in it.
+    words = _sung_once([_ENTRY_NUMBER.sub("", lines[0]), *lines[1:]]) if lines else []
+    if not _distinctive(words):
+        return None
+    for record in candidates:
+        groups, _ = _prepare({"songs": [record]}, [])
+        shared = _overlap(words, _sung_once(line for slide in record["slides"] for line in slide))[0]
+        if groups and shared >= max(7, .8 * len(words)):
+            return {"group": groups[0], "record": groups[0]["records"][0], "start": 0, "basis": SIMILAR_LYRICS,
+                    "parts": [{"body": "", "words": [], "note": ""}]}
     return None
 
 
@@ -628,8 +682,14 @@ def enrich_song_entries(plan, library, online=None):
             guess, unclear, guess_origin = _guess(_match_similar, lines, groups, memory)
             if guess or unclear:
                 match, reason, origin = guess, unclear, guess_origin
+        if match is None and "conflict" not in reason:
+            guess, _, guess_origin = _guess(
+                lambda posted, songs, later="ambiguous" in reason: _match_slide(posted, songs, later),
+                lines, groups, memory)
             if guess:
-                similar_entries.append(index)
+                match, reason, origin = guess, None, guess_origin
+        if match and match["basis"] in LYRIC_GUESSES:
+            similar_entries.append(index)
         if match and match["record"].get("origin") == "online":
             origin = "online"
         if match is None and "ambiguous" not in reason and "conflict" not in reason and online.get(index):
@@ -655,6 +715,9 @@ def enrich_song_entries(plan, library, online=None):
         elif match["basis"] in TITLE_GUESSES:
             warnings.append(f"Song entry {index + 1} ({section or 'unlabelled'}): matched by {match['basis']} only "
                             f"({match['record'].get('title', '')}); check it is the right song.")
+        elif match["basis"] == SLIDE_LYRICS:
+            warnings.append(f"Song entry {index + 1} ({section or 'unlabelled'}): only one slide of "
+                            f"{match['record'].get('title', '')} was used; check the whole song is there.")
         elif match["basis"] == SIMILAR_LYRICS:
             warnings.append(f"Song entry {index + 1} ({section or 'unlabelled'}): posted wording differs from the "
                             f"library song used ({match['record'].get('title', '')}).")
@@ -668,7 +731,7 @@ def enrich_song_entries(plan, library, online=None):
         previous = expansion
         entry = {"entry_index": index, "status": "matched", "source_id": match["record"]["id"],
                  "match_basis": match["basis"], "origin": origin}
-        if origin == "online" or match["basis"] == SIMILAR_LYRICS:
+        if origin == "online" or match["basis"] in LYRIC_GUESSES:
             entry["supplied_lines"] = lines
         entries.append(entry)
 

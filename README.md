@@ -83,11 +83,12 @@ run unattended and explain itself in plain language.
    review. A short title ("Majesty") or a misspelled one is used when only one
    library song fits, and the report asks you to check it. The same goes for
    posted lyrics that differ a little from the library (at least 80% the same
-   words): the slides show the library wording.
+   words): the slides show the library wording. A song kept only as one slide
+   of a medley or service file is filled in from that slide alone, and flagged.
 5. **Songs not in the library.** Gemini names the song (title and artist) from
    the posted lines, and the full lyrics are fetched from the free
    [LRCLIB](https://lrclib.net) database. They are used only when the posted
-   lines appear in them word for word (or the posted title names the track),
+   lines appear in them with at least 80% the same words (or the posted title names the track),
    and the report flags them as "Found online". If nothing verifies, the posted
    words are kept and flagged. Whenever someone types the full lyrics into a
    flagged slide in Drive, the next run reads that slide back and saves it as a

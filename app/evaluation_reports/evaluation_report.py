@@ -231,6 +231,12 @@ def build_report(content, presentation, published_text_verified=True):
                 status = "Source checks unavailable"
                 detail = "Checks unavailable for " + ", ".join(_CHECKS[key][0] for key in unavailable) + "."
                 action = "Compare the full song, order and repeats with the chosen source."
+            elif entry.get("match_basis") == "one slide of a longer file":
+                status = "Wording differs from post"
+                detail = (f"The song was found as one slide inside {_text(source.get('name') or label)}; "
+                          "only that slide is shown.")
+                action = ("Check that this is the right song and that no verse is missing; any corrections you "
+                          "make on these slides are learned for next time.")
             elif entry.get("match_basis") == "similar lyrics":
                 status = "Wording differs from post"
                 detail = (f"The posted words are close to {_text(source.get('name') or label)}, not identical; "

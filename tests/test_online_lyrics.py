@@ -54,6 +54,23 @@ class OnlineLyricsTests(unittest.TestCase):
         # The excerpt is not a title, so the track name cannot vouch for the song.
         self.assertFalse(records[0]["title_verified"])
 
+    def test_song_naming_falls_back_to_the_other_model_and_leaves_room_for_thinking(self):
+        web, asked = FakeWeb([{"title": "Way Maker", "artist": "Sinach"}]), []
+
+        def busy(request, timeout=None):
+            if "generativelanguage" in request.full_url:
+                asked.append((request.full_url, json.loads(request.data)["generationConfig"]["maxOutputTokens"]))
+                if len(asked) == 1:
+                    raise URLError("high demand")
+            return web(request, timeout)
+
+        with patch.object(online_lyrics, "urlopen", busy), \
+                patch.dict(os.environ, {"GEMINI_API_KEY": "k", "GEMINI_MODEL": "small"}):
+            self.assertEqual(len(online_lyrics.find_online_lyrics(["You are here moving in our midst"])), 1)
+        self.assertIn(online_lyrics.NAMING_MODEL, asked[0][0])
+        self.assertIn("/small:", asked[1][0])
+        self.assertTrue(all(limit >= 4096 for _, limit in asked))
+
     def test_unreachable_database_raises_a_plain_error(self):
         with (patch.object(online_lyrics, "urlopen", FakeWeb(fail=True)), patch.dict(os.environ, {}, clear=True),
               self.assertRaisesRegex(ValueError, "lrclib.net")):

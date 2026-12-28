@@ -208,7 +208,37 @@ class SongEnrichmentTests(unittest.TestCase):
                               ("Unrelated opening song", other + self.original["slides"])):
             with self.subTest(title=title):
                 result, sources, _ = self.similar(posted, self.powerpoint("deck", title, slides))
-                self.assertEqual((lyrics(result), sources), (posted, []))
+                self.assertEqual((lyrics(result), sources), (posted, []))  # no single slide holds all three lines
+                result, sources, similar = self.similar(posted[:2], self.powerpoint("deck", title, slides))
+                self.assertEqual((sources, similar), (["deck"], [0]))
+                self.assertEqual(lyrics(result), self.original["slides"][0])  # that song's slide, not the deck
+                self.assertIn("only one slide", " ".join(result["warnings"]))
+                self.assertTrue(result["evaluation"]["needs_review"])
+
+    def test_a_chorus_inside_medleys_is_filled_in_from_its_own_slide(self):
+        opening = ["An unrelated opening song", "With its own chorus line"]
+        slide = ["What will I offer? x2", "What will I offer to you oh lord?", "I will sing and shout tomorrow"]
+        looser = ["What will I offer", "Every river sings aloud", "And mountains answer",
+                  "What will I offer to you oh lord"]
+        decks = [self.powerpoint("a", "First medley", [opening, slide]),
+                 self.powerpoint("b", "Second medley", [["Another opening song entirely"], looser])]
+        result, sources, _ = self.similar(["What will I offer? X3. What will I offer to you ooh God?"], *decks)
+        self.assertEqual((lyrics(result), sources), (slide, ["a"]))
+        # The same slide in two medleys is one song, also when the posted wording is exact.
+        decks[1]["slides"][1] = slide
+        result, sources, _ = self.similar(["What will I offer? What will I offer to you oh Lord?"], *decks)
+        self.assertEqual((lyrics(result), len(sources)), (slide, 1))
+
+    def test_a_slide_is_not_used_when_unclear_or_not_opened_by_the_post(self):
+        opening = ["An unrelated opening song", "With its own chorus line"]
+        first = ["Silver lanterns guide our footsteps", "Morning paints the hillside golden", "Sing it again"]
+        second = ["Silver lanterns guide our footsteps", "Winter covers every garden wall", "Nobody walks alone"]
+        posted = ["Silver lanterns guide my footsteps tonight"]
+        decks = [self.powerpoint(name, name + " medley", [opening, slide])
+                 for name, slide in (("one", first), ("two", second))]
+        self.assertEqual(self.similar(posted, *decks)[1], [])
+        late = self.powerpoint("late", "Late medley", [opening, ["Something else is sung before it"] + first])
+        self.assertEqual(self.similar(posted, late)[1], [])
 
     def test_different_wording_is_not_used_when_unclear(self):
         first, second = self.original["slides"]
@@ -511,6 +541,14 @@ class OnlineCandidateTests(unittest.TestCase):
         self.assertEqual(result["sources"][0]["origin"], "online")
         self.assertTrue(result["evaluation"]["needs_review"])
         self.assertIn("found online", " ".join(result["warnings"]))
+
+    def test_online_lyrics_may_differ_slightly_from_the_post(self):
+        found = self.online(6, "Harbor Hope", [["A first verse nobody posted", "With another line"],
+                                               ["Hallelujah, thank the one who set me free"]])
+        result = enrich_song_entries(plan(("Praise", ["Hallelujah, thank the one who sets me free"])),
+                                     {"songs": []}, online={0: [found]})
+        self.assertEqual(lyrics(result), [line for slide in found["slides"] for line in slide])
+        self.assertEqual(result["evaluation"]["online_entries"], [0])
 
     def test_mismatched_online_lyrics_keep_the_posted_words(self):
         other = self.online(3, "Harbor Song", [["Waves are rolling over harbor stones", "Bells across the bay"]])

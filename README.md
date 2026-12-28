@@ -81,7 +81,9 @@ run unattended and explain itself in plain language.
    PowerPoint, the ProPresenter copy is used, unless someone corrected the
    lyrics in a deck. Other conflicts and ambiguous versions stay flagged for
    review. A short title ("Majesty") or a misspelled one is used when only one
-   library song fits, and the report asks you to check it.
+   library song fits, and the report asks you to check it. The same goes for
+   posted lyrics that differ a little from the library (at least 80% the same
+   words): the slides show the library wording.
 5. **Songs not in the library.** Gemini names the song (title and artist) from
    the posted lines, and the full lyrics are fetched from the free
    [LRCLIB](https://lrclib.net) database. They are used only when the posted

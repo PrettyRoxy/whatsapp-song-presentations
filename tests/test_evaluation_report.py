@@ -233,6 +233,13 @@ class EvaluationReportTests(unittest.TestCase):
         self.assertIn("Check songs matched by title only", problem_text(report))
         self.assertNotIn("Other warnings", problem_text(report))
 
+    def test_different_wording_is_explained_and_asks_for_a_check(self):
+        report = build_report(prepared(("Praise", ["Silver lanterns guide my footsteps",
+                                                   "Through the quiet cedar valley"])), PRESENTATION)
+        self.assertEqual(report["songs"][0]["status"], "Wording differs from post")
+        self.assertIn("Check songs posted with different wording", problem_text(report))
+        self.assertNotIn("Other warnings", problem_text(report))
+
     def test_all_checks_pass_still_requires_human_accuracy_and_visual_review(self):
         content = prepared(("Praise", ["Silver lanterns guide our footsteps"]))
         before = copy.deepcopy(content)

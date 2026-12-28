@@ -107,6 +107,8 @@ def _warning_group(warning):
         return "songs"
     if "full lyrics found online" in text:
         return "online"
+    if "posted wording differs from the library song used" in text:
+        return "similar"
     if "check it is the right song" in text:
         return "title"
     if "online lyrics lookup failed" in text:
@@ -229,6 +231,12 @@ def build_report(content, presentation, published_text_verified=True):
                 status = "Source checks unavailable"
                 detail = "Checks unavailable for " + ", ".join(_CHECKS[key][0] for key in unavailable) + "."
                 action = "Compare the full song, order and repeats with the chosen source."
+            elif entry.get("match_basis") == "similar lyrics":
+                status = "Wording differs from post"
+                detail = (f"The posted words are close to {_text(source.get('name') or label)}, not identical; "
+                          "the slides show the library wording.")
+                action = ("Check that this is the right song and that your choir sings the library wording; any "
+                          "corrections you make on these slides are learned for next time.")
             elif entry.get("match_basis") in ("short title", "similar title"):
                 status = "Matched by title only"
                 kind = "short" if entry["match_basis"] == "short title" else "spelled differently"
@@ -254,7 +262,8 @@ def build_report(content, presentation, published_text_verified=True):
                       "slides": numbers, "status": status, "detail": detail, "action": action})
 
     matched = sum(song["status"] in {"Full source checked", "Source checks need review", "Source checks unavailable",
-                                     "Found online", "Matched by title only"} for song in songs)
+                                     "Found online", "Matched by title only",
+                                     "Wording differs from post"} for song in songs)
     verified = sum(song["status"] == "Full source checked" for song in songs)
     online = sum(song["status"] == "Found online" for song in songs)
     unresolved_count = len(songs) - matched
@@ -270,6 +279,7 @@ def build_report(content, presentation, published_text_verified=True):
         successes.append(f"{verified} songs passed library checks for lyrics, completeness, order and repeats.")
     for status, heading in (("Unmatched excerpt", "Supplied excerpts need complete sources"),
                             ("Found online", "Lyrics found online need checking"),
+                            ("Wording differs from post", "Check songs posted with different wording"),
                             ("Matched by title only", "Check songs matched by title only"),
                             ("Version choice needed", "Choose the intended song versions"),
                             ("Wording conflict", "Confirm conflicting wording"),
@@ -319,7 +329,7 @@ def build_report(content, presentation, published_text_verified=True):
     if groups.get("checks") and not any(
             song["status"] in {"Source checks need review", "Source checks unavailable", "Unmatched excerpt",
                                "Version choice needed", "Wording conflict", "Found online",
-                               "Matched by title only"}
+                               "Matched by title only", "Wording differs from post"}
             for song in songs):
         other_count += groups["checks"]
     if groups.get("readability") and not risks:

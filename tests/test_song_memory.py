@@ -121,6 +121,9 @@ class SongMemoryTests(unittest.TestCase):
 
     def test_a_guessed_title_is_not_remembered(self):
         self.memory.capture(expand(["Grace"], [dict(SOURCE, title="Grace", name="Grace.pro")]))
+        different = expand([POSTED[0].replace("the", "a"), *FULL[1:]], [SOURCE])
+        self.assertEqual(different["evaluation"]["similar_entries"], [0])
+        self.memory.capture(different)
         self.assertEqual(self.memory.songs, [])
 
     def test_corrected_lyrics_beat_the_propresenter_file(self):

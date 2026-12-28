@@ -120,6 +120,19 @@ free -h                                                 # RAM + swap
 Back up `~/songs/data` regularly (stop the container or checkpoint the SQLite
 DBs first): it holds the Google token and the WhatsApp session.
 
+## Email alerts for failed song lists (optional)
+
+1. Create a free account at <https://healthchecks.io> and add a check named "Song lists".
+   Keep its email notification on. Its schedule does not matter.
+2. Put the check's ping URL in `~/songs/.env` as `SONG_ALERT_URL=https://hc-ping.com/...`
+   (keep it private), then run `sudo docker compose up -d`.
+3. Send a test: `sudo docker compose exec songs /app/deploy/entrypoint.sh queue test-alert`.
+
+You get an email when a list ends in `review` or `failed`. It holds the job number and a
+general reason, never the message. Messages skipped on purpose ("No deck made") send
+nothing. The check stays "down" after an alert; that is normal. The next alert first
+marks it "up", which may send an extra email.
+
 ## Troubleshooting
 
 - **Wrong subscription / "not allowed" errors:** the az default subscription may

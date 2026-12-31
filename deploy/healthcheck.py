@@ -1,7 +1,9 @@
 """Docker HEALTHCHECK for the song container (stdlib only).
 
-Healthy when both supervised processes are running and the WhatsApp listener
-reports state "ready" in a status file written since this container started.
+Healthy when both supervised processes are running and the WhatsApp listener,
+which checks its connection every minute, has just reported state "ready".
+With SONG_HEARTBEAT_URL set (a Healthchecks.io ping URL), each healthy run pings
+it, so the owner is emailed when the pings stop: WhatsApp lost or server down.
 Docker's start period covers the time it takes to connect. Exits 0 when
 healthy, 1 otherwise, printing one reason line either way.
 """
@@ -13,7 +15,9 @@ import os
 import sys
 import time
 from pathlib import Path
+from urllib.request import Request, urlopen
 
+STALE_SECONDS = 300  # The listener reports every minute; silence means it is frozen.
 PROCESSES = {
     "worker": "app.background_processing.unattended run",
     "listener": "app.whatsapp_group.whatsapp_runner run",
@@ -69,16 +73,31 @@ def check(proc: Path, health: Path) -> tuple[bool, str]:
     if time.time() - written > container_uptime(proc):
         return False, "WhatsApp status is from a previous run; listener has not reported yet"
 
+    if time.time() - written > STALE_SECONDS:
+        return False, "WhatsApp listener has stopped reporting its connection"
+
     state = data.get("state") if isinstance(data, dict) else None
     if state != "ready":
         detail = data.get("detail", "") if isinstance(data, dict) else ""
         return False, f"WhatsApp state {state!r}: {detail}".rstrip(": ")
-    return True, f"ok: worker and listener running, WhatsApp ready since {data.get('updated_at', '?')}"
+    return True, f"ok: worker and listener running, WhatsApp connected at {data.get('updated_at', '?')}"
+
+
+def heartbeat(url: str, healthy: bool, reason: str) -> None:
+    """Ping when healthy; otherwise only log why, and let the missing pings raise the alarm."""
+    if not url.startswith("https://"):
+        return
+    try:
+        address = url.rstrip("/") + ("" if healthy else "/log")
+        urlopen(Request(address, data=reason.encode("utf-8"), method="POST"), timeout=5).close()
+    except (OSError, ValueError):
+        pass  # The owner's alert must never make the container itself look unhealthy.
 
 
 def main() -> int:
     healthy, reason = check(Path("/proc"), health_file(dict(os.environ)))
     print(reason)
+    heartbeat(os.environ.get("SONG_HEARTBEAT_URL", "").strip(), healthy, reason)
     return 0 if healthy else 1
 
 

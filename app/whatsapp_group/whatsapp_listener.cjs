@@ -57,6 +57,8 @@ const BACKFILL_REQUEST = path.join(STATE, 'backfill-request.json');
 const BACKFILL_RESULT = path.join(STATE, 'backfill-result.json');
 const BACKFILL_LIMIT = 1000;
 const BACKFILL_POLL_MS = 15000;
+const CONNECTION_POLL_MS = 60000;
+const READY = 'Receiving post-activation text from the selected group only.';
 
 function writeJson(filename, value) {
     fs.mkdirSync(path.dirname(filename), { recursive: true });
@@ -160,6 +162,23 @@ function backfillEnvelopes(messages, config) {
         if (envelope) envelopes.push(envelope);
     }
     return envelopes;
+}
+
+// Whether WhatsApp is still connected: it can drop, or its browser can freeze,
+// without a "disconnected" event. Returns the [state, detail] to record.
+async function connectionHealth(getState, waitMs = 20000) {
+    let timer;
+    const late = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('no answer from the WhatsApp page')), waitMs);
+    });
+    try {
+        const state = await Promise.race([getState(), late]);
+        return state === 'CONNECTED' ? ['ready', READY] : ['disconnected', `WhatsApp connection state: ${state}`];
+    } catch (error) {
+        return ['disconnected', `Could not check WhatsApp: ${error?.name || 'Error'}`];
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 async function runBackfill(client, config) {
@@ -317,7 +336,17 @@ async function connect(mode) {
                 return;
             }
             drainSpool(config);
-            health('ready', 'Receiving post-activation text from the selected group only.');
+            health('ready', READY);
+            let checking = false;
+            setInterval(async () => {
+                if (stopping || checking) return;
+                checking = true;
+                const [state, detail] = await connectionHealth(() => client.getState());
+                checking = false;
+                if (stopping) return;
+                if (state !== 'ready') console.error(detail);
+                try { health(state, detail); } catch { console.error('Could not record the WhatsApp state'); }
+            }, CONNECTION_POLL_MS).unref();
             console.log('WhatsApp listener ready for the selected group');
             const checkBackfill = () => {
                 if (stopping) return;
@@ -365,7 +394,7 @@ async function main() {
     await connect(mode);
 }
 
-module.exports = { messageForIntake, backfillEnvelopes, stateDir, pythonExecutable, headlessPairing, puppeteerOptions, LINUX_CHROMIUM_ARGS };
+module.exports = { messageForIntake, backfillEnvelopes, connectionHealth, stateDir, pythonExecutable, headlessPairing, puppeteerOptions, LINUX_CHROMIUM_ARGS };
 if (require.main === module) main().catch(error => {
     console.error(error.message);
     process.exit(1);

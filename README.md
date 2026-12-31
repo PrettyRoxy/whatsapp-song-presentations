@@ -292,6 +292,7 @@ them as `docker compose exec songs /app/deploy/entrypoint.sh keywords add WORD`.
   recorded songs; hymns, choruses and local songs may be missing, and found
   lyrics may differ from your church's version. Learning only happens for decks
   whose slide order is unchanged and only after someone edits the flagged slide.
+- With `SONG_HEARTBEAT_URL` set, the server's health status is sent to Healthchecks.io every minute.
 - With `SONG_ALERT_URL` set, a failed job's number and a general reason are sent to Healthchecks.io.
 - Message text is sent to Gemini; for unmatched songs, the first posted line and
   the song name Gemini suggests are sent to lrclib.net; presentations and

@@ -32,6 +32,15 @@ class SongEnrichmentTests(unittest.TestCase):
         ])
         self.library = {"songs": [self.original], "warnings": [], "fingerprint": "fixture"}
 
+    def test_numbered_verses_of_an_unknown_song_get_their_own_slides(self):
+        def slides(lines):
+            plan = {"title": "", "songs": [{"section": "Second Hymn", "lines": lines}]}
+            return [slide["lines"] for slide in enrich_song_entries(plan, self.library)["slides"]]
+
+        self.assertEqual(slides(["1.Zebra quilt", "violet", "2.Xylophone", "3) Umbrella"]),
+                         [["Zebra quilt", "violet"], ["Xylophone"], ["Umbrella"]])
+        self.assertEqual(slides(["Zebra quilt", "10. Xylophone"]), [["Zebra quilt", "10. Xylophone"]])
+
     def test_hymn_number_label_before_a_title_still_matches(self):
         library = {"fingerprint": "t", "songs": [{
             "id": "h256", "name": "#256- Because he lives.pptx", "title": "Because he lives",

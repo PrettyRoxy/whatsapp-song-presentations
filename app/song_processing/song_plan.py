@@ -67,6 +67,28 @@ def is_programme(message):
     return items > 1 or bool(items and _PROGRAMME.search(heading))
 
 
+_SONG_LABEL = re.compile(
+    r"^\W*((?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\s+"
+    r"(?:hymn|song))\b[\W_]*(.*)$", re.IGNORECASE)
+
+
+def labelled_songs(message):
+    """Songs marked "First Hymn", "Second Hymn", ...; [] unless every line after the message
+    heading belongs to one. The labels are not lyrics, and numbers under one count its verses."""
+    if is_programme(message):
+        return []
+    songs = []
+    for line in [line.strip() for line in message.strip().splitlines()[1:] if line.strip()]:
+        label = _SONG_LABEL.match(line)
+        if label:
+            songs.append({"section": label[1], "lines": [label[2]] if label[2] else []})
+        elif not songs:
+            return []
+        else:
+            songs[-1]["lines"].append(line)
+    return songs if len(songs) > 1 and all(song["lines"] for song in songs) else []
+
+
 def is_hymn_list(message):
     """Only hymns: each numbered song or heading is marked as a hymn or under a Hymns heading."""
     heading, *lines = message.strip().splitlines() or [""]
@@ -94,8 +116,9 @@ def asks_for_change(message):
 
 
 def is_whole_list(message):
-    """Several numbered songs and no request for a change: a full list, not an edit."""
-    return sum(bool(_NUMBER.match(line)) for line in message.splitlines()) > 1 and not asks_for_change(message)
+    """Several numbered or labelled songs and no request for a change: a full list, not an edit."""
+    several = sum(bool(_NUMBER.match(line)) for line in message.splitlines()) > 1 or labelled_songs(message)
+    return bool(several) and not asks_for_change(message)
 
 
 def restore_titles(songs):
@@ -137,6 +160,8 @@ def check_plan_coverage(plan, message):
     A coverage warning is explicit: the fallback preserves source rather than
     presenting a model omission as a successful extraction.
     """
+    if labelled := labelled_songs(message):
+        return {**plan, "songs": labelled}, []
     source_lines = [line.strip() for line in message.splitlines() if line.strip()]
     title = _text(plan["title"])
     source_lyrics = [line for line in source_lines

@@ -633,6 +633,17 @@ def _with_library_verses(library):
     return upgraded
 
 
+def _numbered_verses(lines):
+    """Posted lines split at verse numbers ("2.", "3)"), without the numbers. The first
+    line's number is already gone, so a verse 2 must follow; otherwise nothing is split."""
+    starts = [position for position, line in enumerate(lines) if position and _ENTRY_NUMBER.match(line)]
+    if [int(re.match(r"\d+", lines[position])[0]) for position in starts] != list(range(2, len(starts) + 2)):
+        starts = []
+    bounds = [0, *starts, len(lines)]
+    return [[_ENTRY_NUMBER.sub("", lines[start]) if start else lines[start], *lines[start + 1:end]]
+            for start, end in zip(bounds, bounds[1:], strict=False) if start < end]
+
+
 def enrich_song_entries(plan, library, online=None):
     """Expand reliable matches, otherwise save the exact supplied excerpt and warn.
 
@@ -746,7 +757,7 @@ def enrich_song_entries(plan, library, online=None):
             if supplied:
                 supplied[0] = _ENTRY_NUMBER.sub("", supplied[0])
             lines = [physical.strip() for line in supplied for physical in line.splitlines() if physical.strip()]
-            for part in (split_repeated_chorus(lines) if lines else []):
+            for part in (part for verse in _numbered_verses(lines) for part in split_repeated_chorus(verse)):
                 slides.append({
                     "section": block["section"], "lines": part,
                     "entry_index": block["entry_index"],

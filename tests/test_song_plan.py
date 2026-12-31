@@ -7,6 +7,7 @@ from app.song_processing.song_plan import (
     is_hymn_list,
     is_programme,
     is_whole_list,
+    labelled_songs,
     merge_split_songs,
     restore_titles,
 )
@@ -115,6 +116,20 @@ class SongPlanTests(unittest.TestCase):
         lines = ["One supplied lyric (3x)", "Call: Say hello Response: Hello"]
         plan = {"title": "Song List", "songs": [{"section": "CTW", "lines": lines}]}
         self.assertEqual(check_plan_coverage(plan, "Song List\nCTW\n1)" + "\n".join(lines)), (plan, []))
+
+    def test_first_and_second_hymn_label_songs_whose_numbers_are_verses(self):
+        message = ("*HYMNS FOR CROSSOVER SERVICE*\n\n First Hymn- Harbour light.\n\nSecond Hymn\n1.Verse one\n"
+                   "more\n\n2.Verse two\n\nThird Hymn\n3.Hymn 96- Morning")
+        songs = [{"section": "First Hymn", "lines": ["Harbour light."]},
+                 {"section": "Second Hymn", "lines": ["1.Verse one", "more", "2.Verse two"]},
+                 {"section": "Third Hymn", "lines": ["3.Hymn 96- Morning"]}]
+        self.assertEqual(check_plan_coverage({"title": "", "songs": []}, message),
+                         ({"title": "", "songs": songs}, []))
+        self.assertTrue(is_whole_list("Hymns\n1st hymn: Harbour\n2nd hymn: Morning"))
+        for other in ("Service\nFirst Hymn - Led by Ben\nSecond Hymn - Led by Ada",
+                      "Hymns\n1. Harbour\nFirst hymn - Morning\nSecond hymn - Evening",
+                      "Hymns\nFirst Hymn\nSecond Hymn", "Hymns\nFirst hymn: Harbour"):
+            self.assertEqual(labelled_songs(other), [], other)
 
     def test_reordered_songs_revert_to_message_order(self):
         plan = {"title": "Song List", "songs": [

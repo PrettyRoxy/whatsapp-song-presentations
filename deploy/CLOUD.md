@@ -133,6 +133,15 @@ general reason, never the message. Messages skipped on purpose ("No deck made") 
 nothing. The check stays "down" after an alert; that is normal. The next alert first
 marks it "up", which may send an extra email.
 
+## Email alerts for outages (optional)
+
+Add a second check named "Server" with **Period 5 minutes** and **Grace 10 minutes**, put its
+ping URL in `~/songs/.env` as `SONG_HEARTBEAT_URL=https://hc-ping.com/...`, and run
+`sudo docker compose up -d`. The container pings it every minute while the worker is running
+and WhatsApp is connected, so about 15 minutes of WhatsApp or server trouble sends an email,
+and another says when it is back. The check's event log shows the reason, unless the whole
+server is down. A normal deploy is too short to set it off.
+
 ## Troubleshooting
 
 - **Wrong subscription / "not allowed" errors:** the az default subscription may

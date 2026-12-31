@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { messageForIntake, backfillEnvelopes, stateDir, pythonExecutable, headlessPairing, puppeteerOptions, LINUX_CHROMIUM_ARGS } =
+const { messageForIntake, backfillEnvelopes, stateDir, pythonExecutable, headlessPairing, puppeteerOptions, LINUX_CHROMIUM_ARGS, connectionHealth } =
     require('../app/whatsapp_group/whatsapp_listener.cjs');
 
 const config = { group_id: 'chosen@g.us', activated_at: 1000 };
@@ -116,4 +116,12 @@ test('headless pairing: Linux without DISPLAY or explicit opt-in only', () => {
     assert.equal(headlessPairing('win32', { WHATSAPP_HEADLESS_PAIR: '1' }), true);
     assert.equal(headlessPairing('win32', { WHATSAPP_HEADLESS_PAIR: '0' }), false);
     assert.equal(headlessPairing('darwin', {}), false);
+});
+
+test('connection check: only a connected WhatsApp is ready', async () => {
+    assert.equal((await connectionHealth(async () => 'CONNECTED'))[0], 'ready');
+    assert.deepEqual(await connectionHealth(async () => 'TIMEOUT'), ['disconnected', 'WhatsApp connection state: TIMEOUT']);
+    assert.equal((await connectionHealth(async () => null))[0], 'disconnected');
+    assert.equal((await connectionHealth(async () => { throw new Error('page closed'); }))[0], 'disconnected');
+    assert.equal((await connectionHealth(() => new Promise(() => {}), 20))[0], 'disconnected');
 });

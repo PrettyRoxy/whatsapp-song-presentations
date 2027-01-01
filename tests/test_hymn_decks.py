@@ -83,10 +83,12 @@ class HymnDeckTests(unittest.TestCase):
         self.assertGreaterEqual(len(colours), len(pages))
         self.assertTrue(all(colour == {"red": 1, "green": 1, "blue": 1} for colour in colours))
 
-    def test_song_decks_keep_the_reference_colours(self):
+    def test_song_decks_are_white_on_black_too(self):
         result = self.publisher.publish(content(), "template", "folder", "Songs")
-        self.assertFalse(any("background" in slide for slide in self.state.decks[result["id"]]["slides"]))
-        self.assertFalse(any("foregroundColor" in style["style"] for style in self.state.text_styles))
+        slides = self.state.decks[result["id"]]["slides"]
+        self.assertTrue(all(slide["background"] == {} for slide in slides))
+        white = [style for style in self.state.text_styles if "foregroundColor" in style["style"]]
+        self.assertGreaterEqual(len(white), len(slides))
 
     def test_a_failure_leaves_no_decks_behind(self):
         publish, calls = self.publisher.publish, []

@@ -33,6 +33,15 @@ def _where(numbers):
     return "slides " + _slide_list(numbers) if numbers else "slides not identified in the available records"
 
 
+def _more_verses(check):
+    """Name the verses a hymnal has and the slides do not by their first words."""
+    missing = check["missing"]
+    openings = "; ".join(f"\u201c{opening}\u2026\u201d" for opening in missing[:4])
+    extra = f"; and {len(missing) - 4} more" if len(missing) > 4 else ""
+    return (f"{check['source']} has {len(missing)} verse{'s' if len(missing) != 1 else ''} "
+            f"not on the slides: {openings}{extra}.")
+
+
 def _entry_map(content):
     """Resolve actual saved slide positions, including merged and repeated songs."""
     slides = content.get("slides", [])
@@ -181,6 +190,7 @@ def build_report(content, presentation, published_text_verified=True):
             checks.setdefault(index, []).append(check)
     risks = {index + 1 for risk in evaluation.get("readability_risks", [])
              for index in _indices([risk.get("slide_index")]) if index < len(slides)}
+    verse_checks = {check["slide_index"] + 1: check for check in evaluation.get("verse_checks", [])}
     songs = []
     for index in sorted(indices):
         entry = entries.get(index, {})
@@ -257,6 +267,10 @@ def build_report(content, presentation, published_text_verified=True):
                 if source.get("origin") == "learned":
                     detail += " Lyrics come from a slide corrected in an earlier presentation."
                 action = "Confirm the intended version and arrangement."
+        verse_check = next((verse_checks[number] for number in numbers if number in verse_checks), None)
+        if verse_check and verse_check["missing"]:
+            detail += " " + _more_verses(verse_check)
+            action += " Check which version your church sings; the slides were not changed."
         affected_risks = risks.intersection(numbers)
         if affected_risks:
             detail += " Check fit on " + _where(affected_risks) + "."
@@ -283,6 +297,16 @@ def build_report(content, presentation, published_text_verified=True):
                          "action": "Compare saved slides with prepared text."})
     if verified:
         successes.append(f"{verified} songs passed library checks for lyrics, completeness, order and repeats.")
+    for number, check in verse_checks.items():
+        if check["missing"]:
+            problems.append({"heading": "A hymnal has more verses",
+                             "detail": f"The hymn starting on slide {number}: " + _more_verses(check),
+                             "action": "Check which version your church sings; the slides were not changed."})
+    complete = sum(bool(check["source"]) and check["source"] != "unreachable" and not check["missing"]
+                   for check in verse_checks.values())
+    if complete:
+        successes.append(f"{complete} hymn{'s have' if complete != 1 else ' has'} every verse of an outside "
+                         "hymnal's version.")
     for status, heading in (("Unmatched excerpt", "Supplied excerpts need complete sources"),
                             ("Found online", "Lyrics found online need checking"),
                             ("Wording differs from post", "Check songs posted with different wording"),
@@ -355,6 +379,11 @@ def build_report(content, presentation, published_text_verified=True):
     ]
     if unresolved_count or not songs:
         limitations.append("For unresolved songs, full lyrics, lyric order and repeats are unverified.")
+    for source, reason in ((None, "no outside hymnal has"),
+                           ("unreachable", "the outside hymnals were unavailable for")):
+        count = sum(check["source"] == source for check in verse_checks.values())
+        if count:
+            limitations.append(f"Missing verses were not checked: {reason} {count} hymn{'s' if count != 1 else ''}.")
     if online:
         limitations.append("Lyrics found online come from a public database, not your library; "
                            "they can differ from how your church sings the song.")

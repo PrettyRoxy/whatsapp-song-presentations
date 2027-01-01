@@ -619,7 +619,7 @@ def publish_message(message, args):
             presentation = publisher.publish_each(parts, template_id, folder_id, reports_folder)
         else:
             presentation = publisher.publish(
-                content, template_id, folder_id, name + revision, reports_folder, black=hymns)
+                content, template_id, folder_id, name + revision, reports_folder)
         presentation.update(service_date=service_day.isoformat(), posted_at=posted_at, built_on=built_on,
                             hymns=hymns)
         if library_folder_id:

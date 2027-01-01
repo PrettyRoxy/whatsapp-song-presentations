@@ -105,7 +105,7 @@ run unattended and explain itself in plain language.
 7. **Publishing.** The deck and report go into a dated folder, using the date in
    the message heading or, failing that, the coming Sunday.
    A song list makes one deck, named like `12-27-2026 Songs`. A list of only hymns makes
-   one deck per hymn, white on black, named like `Hymn 95` (or `Hymn - <title>` when neither
+   one deck per hymn, named like `Hymn 95` (or `Hymn - <title>` when neither
    the library nor the message gives a number). Reports go in a
    `Reports` subfolder. The day after a service, the worker moves its folder to
    `Past Services/<year>`; other folders are never touched.

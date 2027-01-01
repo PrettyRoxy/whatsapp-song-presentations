@@ -3,6 +3,7 @@
 # hymn_rules.toml.
 #
 # Always true:
+# - Every slide is white text on a black background.
 # - Slides show lyrics only: no section names ("Praise", "Worship"), song titles or
 #   numbers. (Hymns also get a Chorus heading.)
 # - Every verse starts a new slide, followed by the chorus. A verse is never split to
@@ -12,7 +13,7 @@
 #   deck in the same folder; lists for other dates never touch it. "Christmas Service"
 #   means December 25.
 # - Hymns and songs posted as separate lists for one service keep separate decks. Songs
-#   share one, named like "12-27-2026 Songs". Each hymn has its own, white on black, named
+#   share one, named like "12-27-2026 Songs". Each hymn has its own, named
 #   like "Hymn 95" ("Hymn - <title>" without a number). Reports go in a Reports folder.
 # - Coming services are at the top of the Drive folder. The day after, a service's folder
 #   moves to "Past Services", under its year.

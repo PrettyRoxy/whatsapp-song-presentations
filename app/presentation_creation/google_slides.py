@@ -339,11 +339,11 @@ class GoogleSlidesPublisher:
         return trashed, kept
 
     def publish_each(self, parts, template_id, folder_id, reports_folder=None):
-        """One black deck with its own report for each (name, content), or none at all."""
+        """One deck with its own report for each (name, content), or none at all."""
         decks = []
         try:
             for name, content in parts:
-                deck = self.publish(content, template_id, folder_id, name, reports_folder, black=True)
+                deck = self.publish(content, template_id, folder_id, name, reports_folder)
                 decks.append({**deck, "name": name, "slides": len(content["slides"])})
         except Exception as error:
             left = []
@@ -358,11 +358,10 @@ class GoogleSlidesPublisher:
             raise
         return {"id": decks[0]["id"], "url": decks[0]["url"], "decks": decks}
 
-    def publish(self, content, template_id, folder_id, name, reports_folder=None, black=False):
-        """Create a new presentation; never mutate the original reference.
+    def publish(self, content, template_id, folder_id, name, reports_folder=None):
+        """Create a new white-on-black presentation; never mutate the original reference.
 
         reports_folder: name of a folder beside the deck for its PDF report.
-        black: white text on a black background instead of the reference's colours.
         """
         copy_id = None
         report_id = None
@@ -422,27 +421,23 @@ class GoogleSlidesPublisher:
             requests.append({"updateSlidesPosition": {
                 "slideObjectIds": new_pages, "insertionIndex": 0,
             }})
-            if black:
-                requests.extend({"updatePageProperties": {
-                    "objectId": page_id, "fields": "pageBackgroundFill.solidFill.color",
-                    "pageProperties": {"pageBackgroundFill": {"solidFill": {"color": {"rgbColor": {}}}}},
-                }} for page_id in new_pages)
+            requests.extend({"updatePageProperties": {
+                "objectId": page_id, "fields": "pageBackgroundFill.solidFill.color",
+                "pageProperties": {"pageBackgroundFill": {"solidFill": {"color": {"rgbColor": {}}}}},
+            }} for page_id in new_pages)
             requests.extend({"deleteObject": {"objectId": page["objectId"]}}
                             for page in presentation["slides"])
             self.slides.presentations().batchUpdate(
                 presentationId=copy_id, body={"requests": requests},
             ).execute()
             result = {"id": copy_id, "url": "https://docs.google.com/presentation/d/" + copy_id + "/edit"}
-            saved = None
-            if box_height or black or "evaluation" in content:
-                saved = self.slides.presentations().get(presentationId=copy_id).execute()
-            if black:
-                white = {"opaqueColor": {"rgbColor": {"red": 1, "green": 1, "blue": 1}}}
-                self.slides.presentations().batchUpdate(presentationId=copy_id, body={"requests": [
-                    {"updateTextStyle": {"objectId": element["objectId"], "textRange": {"type": "ALL"},
-                                         "style": {"foregroundColor": white}, "fields": "foregroundColor"}}
-                    for page in saved["slides"] for element in _shapes(page.get("pageElements", []))
-                    if _text_of(element).strip()]}).execute()
+            saved = self.slides.presentations().get(presentationId=copy_id).execute()
+            white = {"opaqueColor": {"rgbColor": {"red": 1, "green": 1, "blue": 1}}}
+            self.slides.presentations().batchUpdate(presentationId=copy_id, body={"requests": [
+                {"updateTextStyle": {"objectId": element["objectId"], "textRange": {"type": "ALL"},
+                                     "style": {"foregroundColor": white}, "fields": "foregroundColor"}}
+                for page in saved["slides"] for element in _shapes(page.get("pageElements", []))
+                if _text_of(element).strip()]}).execute()
             if box_height:
                 # Slides API cannot autofit text: size each slide to fill its box,
                 # larger for a few lines and smaller for a long verse.

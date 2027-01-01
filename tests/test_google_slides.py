@@ -99,6 +99,9 @@ class GoogleState:
             self.metadata.pop(identifier, None)
         return Request(apply)
 
+    def font_styles(self):
+        return [style for style in self.text_styles if "fontSize" in style["style"]]
+
     def batchUpdate(self, **kwargs):
         def apply():
             if self.fail_update:
@@ -300,7 +303,7 @@ class GoogleSlidesTests(unittest.TestCase):
         lyric_ids = [page["pageElements"][0]["elementGroup"]["children"][0]["elementGroup"][
             "children"][0]["objectId"] for page in pages]
         # (300 - 14.4) / (20 * 1.2) = 11.9 -> floored at 12pt; the one-line slide grows to 72pt.
-        self.assertEqual(self.state.text_styles, [{
+        self.assertEqual(self.state.font_styles(), [{
             "objectId": lyric_id, "textRange": {"type": "ALL"},
             "style": {"fontSize": {"magnitude": size, "unit": "PT"}}, "fields": "fontSize",
         } for lyric_id, size in zip(lyric_ids, (12.0, 72.0), strict=True)])
@@ -311,21 +314,21 @@ class GoogleSlidesTests(unittest.TestCase):
         self.content.update({"warnings": [], "evaluation": {}, "sources": []})
         result = self.publish()
         # 300pt box: (300 - 14.4) / (10 * 1.2) = 23.8 -> 23.5pt; the short slide grows to 72pt.
-        self.assertEqual([style["style"]["fontSize"]["magnitude"] for style in self.state.text_styles],
+        self.assertEqual([style["style"]["fontSize"]["magnitude"] for style in self.state.font_styles()],
                          [23.5, 72.0])
         self.assertIn("report_id", result)
 
     def test_unknown_box_sends_no_font_requests_and_short_slides_grow(self):
         self.publish()
-        self.assertEqual(self.state.text_styles, [])
+        self.assertEqual(self.state.font_styles(), [])
         self.lyrics_box(300 * 12700)
         self.publish()
-        self.assertEqual([style["style"]["fontSize"]["magnitude"] for style in self.state.text_styles],
+        self.assertEqual([style["style"]["fontSize"]["magnitude"] for style in self.state.font_styles()],
                          [72.0, 72.0])
         self.state.text_styles.clear()
         self.lyrics_box(300 * 12700, font_pt=72)
         self.publish()
-        self.assertEqual(self.state.text_styles, [])  # already the fitted size
+        self.assertEqual(self.state.font_styles(), [])  # already the fitted size
 
     def test_font_update_failure_still_cleans_up(self):
         self.lyrics_box(100 * 12700)

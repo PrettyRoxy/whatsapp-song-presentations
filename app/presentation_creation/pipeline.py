@@ -615,11 +615,19 @@ def publish_message(message, args):
             folder_id = publisher.service_folder(folder_id, service_day, local_day())
             reports_folder = "Reports"
         parts = [(part + revision, hymn) for part, hymn in hymn_parts(content, message)] if hymns else []
+        report_content = content
+        if online_lookup:
+            # For the report only: kept out of the saved content, so a hymnal being down is not a new version.
+            from app.song_processing.hymn_check import with_verse_checks
+            if parts:
+                parts = [(part, with_verse_checks(hymn, one_hymn=True)) for part, hymn in parts]
+            else:
+                report_content = with_verse_checks(content)
         if parts:
             presentation = publisher.publish_each(parts, template_id, folder_id, reports_folder)
         else:
             presentation = publisher.publish(
-                content, template_id, folder_id, name + revision, reports_folder, black=hymns)
+                report_content, template_id, folder_id, name + revision, reports_folder, black=hymns)
         presentation.update(service_date=service_day.isoformat(), posted_at=posted_at, built_on=built_on,
                             hymns=hymns)
         if library_folder_id:

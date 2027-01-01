@@ -102,6 +102,8 @@ run unattended and explain itself in plain language.
    width and stacked against its height, so a two-line chorus is large (up to
    72 pt) and a long verse smaller (minimum 12 pt; slides over 24 lines are
    flagged). The constants were fitted to the choir's own reference decks.
+   Each hymn is also compared with a free outside hymnal (Open Hymnal, then Timeless
+   Truths). Verses it has that the slides do not are listed in the report; slides never change.
 7. **Publishing.** The deck and report go into a dated folder, using the date in
    the message heading or, failing that, the coming Sunday.
    A song list makes one deck, named like `12-27-2026 Songs`. A list of only hymns makes

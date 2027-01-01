@@ -46,6 +46,17 @@ def _validate_presentation(presentation):
         raise ValueError("Presentation reference must contain a nonempty id and url")
 
 
+def deck_records(record):
+    """One record per deck: a hymn list has a deck for each hymn, anything else has one."""
+    records, first = [], 0
+    for deck in record["presentation"].get("decks", []):
+        last = first + deck["slides"]
+        records.append({**record, "presentation": deck,
+                        "content": {**record["content"], "slides": record["content"]["slides"][first:last]}})
+        first = last
+    return records or [record]
+
+
 class PresentationHistory:
     def __init__(self, path):
         self._connection = sqlite3.connect(path)

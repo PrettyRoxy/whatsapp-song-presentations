@@ -104,7 +104,9 @@ run unattended and explain itself in plain language.
    flagged). The constants were fitted to the choir's own reference decks.
 7. **Publishing.** The deck and report go into a dated folder, using the date in
    the message heading or, failing that, the coming Sunday.
-   They are named like `12-27-2026 Songs` or `12-27-2026 Hymns`, with reports in a
+   A song list makes one deck, named like `12-27-2026 Songs`. A list of only hymns makes
+   one deck per hymn, white on black, named like `Hymn 95` (or `Hymn - <title>` when neither
+   the library nor the message gives a number). Reports go in a
    `Reports` subfolder. The day after a service, the worker moves its folder to
    `Past Services/<year>`; other folders are never touched.
 
@@ -247,7 +249,7 @@ npm ci
 **Everyday use.** Post a list containing "song list", "praise and worship" or "service"
 with the service date in the first line, such as `Sunday 13 December Song List` (without a
 date it is for the coming Sunday). Another list for the same date updates that service's deck; a list of only hymns has
-a deck of its own. Check progress with
+its own decks, one per hymn. Check progress with
 `python -m app.background_processing.unattended status` and
 `python -m app.whatsapp_group.whatsapp_runner status`. A job in `review` may already
 have produced output; check Drive before running

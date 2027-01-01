@@ -7,6 +7,7 @@ import tempfile
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from app.presentation_creation.presentation_history import deck_records
 from app.song_processing.hymn_format import without_format_lines
 from app.song_processing.song_memory import SongMemory
 
@@ -109,7 +110,7 @@ def _decide(lines, published, confirmed, matched):
     return lines
 
 
-def _song_groups(slides):
+def song_groups(slides):
     """Consecutive slides of one song (a song now spans one slide per verse)."""
     groups = []
     for index, slide in enumerate(slides):
@@ -130,7 +131,7 @@ def _song_groups(slides):
 def _read_corrections(memory, content, pages, deck_id, modified):
     if len(pages) != len(content["slides"]):
         return
-    for group in _song_groups(content["slides"]):
+    for group in song_groups(content["slides"]):
         slides = [content["slides"][index] for index in group["indices"]]
         boxes = [_lyric_box(pages[index], slide["lines"]) for index, slide in zip(group["indices"], slides,
                                                                                    strict=True)]
@@ -178,13 +179,17 @@ def sync_memory(records, drive, slides_api, path, folder=None):
             memory.remember(source, [line for part in song["slides"] for line in part],
                             corrected_at=song["modified_time"], stanzas=song["slides"], chorus=song.get("chorus"))
     seen = state.get("decks", {}) if memory.songs or not folder else {}
+    decks = []
     for record in records:
-        content, deck_id = record["content"], record["presentation"]["id"]
+        content = record["content"]
         if not content.get("evaluation"):
             continue
         memory.capture(content)
         if content.get("generation_profile") == "library-song-expansion-v3":
             continue  # Individual slides may contain just one stanza.
+        decks.extend(deck_records(record))
+    for record in decks:
+        content, deck_id = record["content"], record["presentation"]["id"]
         try:
             deck = drive.files().get(fileId=deck_id, fields="id,name,modifiedTime,trashed",
                                      supportsAllDrives=True).execute()

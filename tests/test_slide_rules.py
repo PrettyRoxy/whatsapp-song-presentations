@@ -169,7 +169,7 @@ class Publisher(GoogleSlidesPublisher):
     def service_folder(self, root_id, day, today):
         return folder_name(day)
 
-    def publish(self, content, template_id, folder_id, name, reports_folder=None):
+    def publish(self, content, template_id, folder_id, name, reports_folder=None, black=False):
         deck = f"deck{sum(not key.endswith('_pdf') for key in self.drive.data) + 1}"
         self.drive.data[deck] = {"pages": ["\n".join(slide["lines"]) for slide in content["slides"]],
                                  "folder": folder_id, "name": name}

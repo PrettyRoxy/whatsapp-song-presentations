@@ -129,7 +129,7 @@ def _env_path(name, default):
 
 
 KEYWORDS = ("song list", "praise and worship", "service")
-GENERATION_PROFILE = "library-song-expansion-v16-single-slides"
+GENERATION_PROFILE = "library-song-expansion-v17-deck-per-hymn"
 # WhatsApp member mentions arrive as "@" plus a phone number or linked ID;
 # group-wide ones as @all / @everyone. WhatsApp also inserts invisible
 # zero-width characters around mentions, which models drop when copying text.
@@ -498,6 +498,7 @@ def tidy_drive(args):
 def publish_message(message, args):
     """Skip unchanged content, otherwise save a new styled revision in Drive."""
     from app.presentation_creation.google_slides import connect_google
+    from app.presentation_creation.hymn_decks import hymn_parts
     from app.presentation_creation.presentation_history import PresentationHistory
     from app.presentation_creation.service_date import is_for_service, local_day, service_date
     from app.song_processing.song_plan import asks_for_change, is_hymn_list, is_whole_list
@@ -607,15 +608,18 @@ def publish_message(message, args):
             return {"status": "unchanged", **existing["presentation"], "version": existing["version"]}
         version = previous["version"] + 1 if previous else 1
         name = f"{service_day:%m-%d-%Y} {'Hymns' if hymns else 'Songs'}"
-        if not trash_old and version > 1:
-            name += f" (version {version})"
+        revision = f" (version {version})" if not trash_old and version > 1 else ""
         reports_folder = None
         if settings.get("service_folders", True):
             # e.g. "12-20-2026 Sunday Service" inside the output folder.
             folder_id = publisher.service_folder(folder_id, service_day, local_day())
             reports_folder = "Reports"
-        presentation = publisher.publish(
-            content, template_id, folder_id, name, reports_folder)
+        parts = [(part + revision, hymn) for part, hymn in hymn_parts(content, message)] if hymns else []
+        if parts:
+            presentation = publisher.publish_each(parts, template_id, folder_id, reports_folder)
+        else:
+            presentation = publisher.publish(
+                content, template_id, folder_id, name + revision, reports_folder, black=hymns)
         presentation.update(service_date=service_day.isoformat(), posted_at=posted_at, built_on=built_on,
                             hymns=hymns)
         if library_folder_id:

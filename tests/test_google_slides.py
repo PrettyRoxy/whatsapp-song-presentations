@@ -140,6 +140,10 @@ class GoogleState:
                         raise RuntimeError("private notes failure")
                     data = operation["insertText"]
                     self.notes[data["objectId"]] = data["text"]
+                elif "updatePageProperties" in operation:
+                    data = operation["updatePageProperties"]
+                    next(page for page in pages if page["objectId"] == data["objectId"])["background"] = (
+                        data["pageProperties"]["pageBackgroundFill"]["solidFill"]["color"]["rgbColor"])
                 elif "updateTextStyle" in operation:
                     self.text_styles.append(operation["updateTextStyle"])
                 else:
